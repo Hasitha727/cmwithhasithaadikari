@@ -132,6 +132,17 @@ public static class DbInitializer
             {
                 context.SaveChanges();
             }
+
+            // Remove any duplicate non-teacher (test student) account that shares the teacher's email
+            var teacherEmailLower = existingTeacher.Email.Trim().ToLowerInvariant();
+            var conflictingStudents = context.Users
+                .Where(u => u.Role != "teacher" && u.Email.ToLower() == teacherEmailLower)
+                .ToList();
+            if (conflictingStudents.Count > 0)
+            {
+                context.Users.RemoveRange(conflictingStudents);
+                context.SaveChanges();
+            }
         }
 
         // Automatically upgrade any legacy plaintext passwords in DB to PBKDF2-SHA256 hashes

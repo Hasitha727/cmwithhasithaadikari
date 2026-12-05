@@ -62,10 +62,13 @@ public class AuthController : ControllerBase
         }
 
         var trimmed = request.Identifier.Trim();
-        var user = await _context.Users.FirstOrDefaultAsync(u =>
-            u.Email.ToLower() == trimmed.ToLower() ||
-            (u.IndexNo != null && u.IndexNo.ToLower() == trimmed.ToLower())
-        );
+        var user = await _context.Users
+            .Where(u =>
+                u.Email.ToLower() == trimmed.ToLower() ||
+                (u.IndexNo != null && u.IndexNo.ToLower() == trimmed.ToLower())
+            )
+            .OrderByDescending(u => u.Role == "teacher")
+            .FirstOrDefaultAsync();
 
         if (user == null)
         {

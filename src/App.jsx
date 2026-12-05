@@ -1129,7 +1129,7 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
               <h2 className="text-base font-black text-slate-900 leading-tight truncate">
                 {BRAND_INFO.lecturerName}
               </h2>
-              <p className="text-[11px] text-slate-600 font-semibold truncate mt-0.5">
+              <p className="text-[11px] text-slate-600 font-semibold leading-snug mt-0.5">
                 {BRAND_INFO.qualification}
               </p>
             </div>

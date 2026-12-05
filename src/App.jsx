@@ -302,6 +302,10 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [currentUser?.id, activeView]);
+
   // Sync with LocalStorage
   useEffect(() => {
     localStorage.setItem('cm_portal_lang', lang);
@@ -541,10 +545,10 @@ export default function App() {
               onClick={() => setActiveView('courses')}
               className="flex items-center space-x-2.5 cursor-pointer group min-w-0"
             >
-              <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-[#ff6600] to-[#ff9900] flex items-center justify-center text-white shadow-md shadow-orange-500/25 shrink-0 group-hover:scale-105 transition">
-                <GraduationCap className="w-5 h-5 text-white" />
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-tr from-[#ff6600] to-[#ff9900] flex items-center justify-center text-white shadow-md shadow-orange-500/25 shrink-0 group-hover:scale-105 transition">
+                <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 hidden sm:block">
                 <span className="font-black text-sm sm:text-base text-slate-900 block leading-tight tracking-tight truncate">
                   {t.common.courseTitle}<span className="text-[#ff6600]">.</span>
                 </span>
@@ -552,6 +556,9 @@ export default function App() {
                   {t.common.portalSubtitle}
                 </span>
               </div>
+              <span className="sm:hidden font-black text-sm text-slate-900 tracking-tight whitespace-nowrap">
+                Maths<span className="text-[#ff6600]">.</span>
+              </span>
             </div>
 
             <div className="hidden sm:flex items-center space-x-1.5 pl-3 border-l border-slate-200/80 shrink-0">

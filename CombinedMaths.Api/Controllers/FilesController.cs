@@ -130,7 +130,7 @@ public class FilesController : ControllerBase
             <head>
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1" />
-              <title>Answer Script Pages</title>
+              <title>CM with Hasitha Adikari — Answer Script Pages</title>
               <style>
                 body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; }
                 .wrap { max-width: 920px; margin: 0 auto; }
@@ -147,11 +147,14 @@ public class FilesController : ControllerBase
             <body>
               <div class="wrap">
                 <div class="bar">
-                  <h1>Submitted Answer Script (
+                  <div>
+                    <div style="font-size:11px;font-weight:800;color:#ff6600;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:2px;">CM with Hasitha Adikari</div>
+                    <h1>Submitted Answer Script (
             """);
         sb.Append(orderedFiles.Count);
         sb.Append("""
              Pages)</h1>
+                  </div>
                   <button class="btn" onclick="window.print()">Print / Save as PDF</button>
                 </div>
             """);

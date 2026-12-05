@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from './services/api';
-import { PAPER_SECTIONS, TRANSLATIONS, translateBackendError } from './translations';
+import { BRAND_INFO, PAPER_SECTIONS, TRANSLATIONS, translateBackendError } from './translations';
 import { 
   FileText, 
   UploadCloud, 
@@ -96,6 +96,66 @@ const SECTION_STYLES = {
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
   },
 };
+
+function BrandSocialLinks({ t, variant = 'light', compact = false }) {
+  const isDark = variant === 'dark';
+  const baseBtn = compact
+    ? 'inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer'
+    : 'inline-flex items-center space-x-2 px-3.5 py-2 rounded-full text-xs font-bold transition cursor-pointer';
+
+  const ytClass = isDark
+    ? 'bg-white/10 hover:bg-red-600 text-white border border-white/15 hover:border-red-500'
+    : 'bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200/80';
+
+  const fbClass = isDark
+    ? 'bg-white/10 hover:bg-[#1877F2] text-white border border-white/15 hover:border-[#1877F2]'
+    : 'bg-blue-50 hover:bg-[#1877F2] text-blue-700 hover:text-white border border-blue-200/80';
+
+  const waClass = isDark
+    ? 'bg-emerald-500/20 hover:bg-emerald-500 text-emerald-200 hover:text-white border border-emerald-400/30'
+    : 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200/80';
+
+  return (
+    <div className="flex items-center flex-wrap gap-2">
+      <a
+        href={BRAND_INFO.youtubeUrl}
+        target="_blank"
+        rel="noreferrer"
+        className={`${baseBtn} ${ytClass}`}
+        title={`YouTube — ${BRAND_INFO.brandName}`}
+      >
+        <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.3 31.3 0 0 0 0 12a31.3 31.3 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.3 31.3 0 0 0 24 12a31.3 31.3 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z" />
+        </svg>
+        <span>{t.brand.youtubeLabel}</span>
+      </a>
+      <a
+        href={BRAND_INFO.facebookUrl}
+        target="_blank"
+        rel="noreferrer"
+        className={`${baseBtn} ${fbClass}`}
+        title={`Facebook — ${BRAND_INFO.brandName}`}
+      >
+        <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M22.675 0H1.325C.593 0 0 .593 0 1.325v21.351C0 23.407.593 24 1.325 24H12.82v-9.294H9.692v-3.622h3.128V8.413c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12V24h6.116c.73 0 1.323-.593 1.323-1.325V1.325C24 .593 23.407 0 22.675 0z" />
+        </svg>
+        <span>{t.brand.facebookLabel}</span>
+      </a>
+      <a
+        href={BRAND_INFO.whatsappUrl}
+        target="_blank"
+        rel="noreferrer"
+        className={`${baseBtn} ${waClass}`}
+        title={t.brand.whatsappHint}
+      >
+        <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2Zm5.82 14.01c-.25.7-1.44 1.34-1.99 1.42-.51.08-1.15.11-1.85-.11-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.61-1.21-3.07 0-1.46.77-2.18 1.04-2.48.27-.3.59-.37.79-.37.2 0 .4 0 .57.01.18.01.43-.07.67.51.25.59.84 2.06.92 2.21.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.45.52-.15.15-.3.31-.13.61.17.3.77 1.27 1.65 2.06 1.13 1.01 2.09 1.32 2.39 1.47.3.15.47.12.64-.07.17-.2.74-.87.94-1.17.2-.3.4-.25.67-.15.27.1 1.73.82 2.03.97.3.15.5.22.57.35.07.12.07.72-.18 1.42Z" />
+        </svg>
+        <span>{compact ? BRAND_INFO.phoneDisplay : `${t.brand.whatsappLabel} • ${BRAND_INFO.phoneDisplay}`}</span>
+      </a>
+    </div>
+  );
+}
 
 function LanguageToggle({ lang, setLang, fullLabels = false, title = 'Select Language' }) {
   return (
@@ -545,19 +605,21 @@ export default function App() {
               onClick={() => setActiveView('courses')}
               className="flex items-center space-x-2.5 cursor-pointer group min-w-0"
             >
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-tr from-[#ff6600] to-[#ff9900] flex items-center justify-center text-white shadow-md shadow-orange-500/25 shrink-0 group-hover:scale-105 transition">
-                <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-              </div>
+              <img
+                src={BRAND_INFO.heroPhoto}
+                alt={BRAND_INFO.lecturerName}
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover object-top ring-2 ring-[#ff6600]/40 shadow-sm shrink-0 group-hover:scale-105 transition"
+              />
               <div className="min-w-0 hidden sm:block">
                 <span className="font-black text-sm sm:text-base text-slate-900 block leading-tight tracking-tight truncate">
                   {t.common.courseTitle}<span className="text-[#ff6600]">.</span>
                 </span>
-                <span className="text-[10px] sm:text-[11px] text-slate-400 font-semibold block truncate">
+                <span className="text-[10px] sm:text-[11px] text-slate-500 font-semibold block truncate">
                   {t.common.portalSubtitle}
                 </span>
               </div>
               <span className="sm:hidden font-black text-sm text-slate-900 tracking-tight whitespace-nowrap">
-                Maths<span className="text-[#ff6600]">.</span>
+                Hasitha<span className="text-[#ff6600]">.</span>
               </span>
             </div>
 
@@ -864,17 +926,22 @@ export default function App() {
         />
       )}
 
-      {/* Clean Footer */}
-      <footer className="bg-white border-t border-slate-200/70 py-4 mt-auto text-center text-xs text-slate-500">
-        <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="inline-flex items-center space-x-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-            <span className="font-medium">{t.footer.portalInfo}</span>
+      {/* Branded Footer with Official Social & WhatsApp Contact */}
+      <footer className="bg-white border-t border-slate-200/70 py-5 mt-auto text-xs text-slate-500">
+        <div className="max-w-6xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-3.5">
+          <div className="flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left">
+            <div className="inline-flex items-center space-x-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className="font-bold text-slate-800">{t.footer.portalInfo}</span>
+            </div>
+            <span className="hidden sm:inline text-slate-300">&bull;</span>
+            <span>
+              {t.footer.loggedInAs} <b className="text-slate-900">{currentUser.name}</b>{' '}
+              {currentUser.indexNo ? <span className="font-mono font-bold text-[#ff6600]">({currentUser.indexNo})</span> : ''}
+            </span>
           </div>
-          <span>
-            {t.footer.loggedInAs} <b className="text-slate-900">{currentUser.name}</b>{' '}
-            {currentUser.indexNo ? <span className="font-mono font-bold text-[#ff6600]">({currentUser.indexNo})</span> : ''}
-          </span>
+
+          <BrandSocialLinks t={t} variant="light" compact />
         </div>
       </footer>
     </div>
@@ -960,206 +1027,307 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
   const displayRegError = resolveError(regError, t.login.registerFallbackError);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#f8fafc] via-[#fffaf4] to-[#f1f5f9] flex flex-col justify-center items-center p-4 selection:bg-[#ff6600] selection:text-white relative overflow-hidden">
-      <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200/80 shadow-xl p-7 sm:p-9 space-y-6 relative z-10">
-        <div className="flex justify-end -mt-1 -mb-2">
-          <LanguageToggle
-            lang={lang}
-            setLang={setLang}
-            fullLabels
-            title={t.nav.selectLanguage}
-          />
-        </div>
+    <div className="min-h-screen bg-gradient-to-br from-[#f8fafc] via-[#fffaf4] to-[#f1f5f9] flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-[#ff6600] selection:text-white relative overflow-hidden">
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch relative z-10">
+        {/* LEFT COLUMN: Personal Brand & Lecturer Showcase (Desktop Editorial Card) */}
+        <div className="hidden lg:flex lg:col-span-6 bg-gradient-to-br from-[#0f172a] via-[#111827] to-[#1e293b] text-white rounded-3xl p-8 shadow-2xl border border-slate-800/80 flex-col justify-between relative overflow-hidden">
+          <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#ff6600]/20 blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-[#ff9900]/10 blur-3xl pointer-events-none" />
 
-        <div className="text-center space-y-2.5">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#ff6600] to-[#ff9900] mx-auto flex items-center justify-center text-white shadow-lg shadow-orange-500/25">
-            <GraduationCap className="w-9 h-9" />
-          </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-            {t.login.title}<span className="text-[#ff6600]">.</span>
-          </h1>
-          <p className="text-xs text-slate-500 leading-relaxed">
-            {t.login.subtitle}
-          </p>
-        </div>
+          <div className="relative z-10 space-y-6">
+            {/* Top Brand Badge */}
+            <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
+              <span className="w-2 h-2 rounded-full bg-[#ff6600] animate-pulse" />
+              <span className="text-[11px] font-extrabold tracking-wide uppercase text-orange-200">
+                {t.brand.badge}
+              </span>
+            </div>
 
-        {/* Segmented Tab Switcher */}
-        <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
-          <button
-            type="button"
-            onClick={() => setActiveTab('login')}
-            className={`py-2 text-xs font-bold text-center rounded-lg transition cursor-pointer ${
-              activeTab === 'login'
-                ? 'bg-white text-[#ff6600] shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {t.login.loginTab}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('register')}
-            className={`py-2 text-xs font-bold text-center rounded-lg transition cursor-pointer ${
-              activeTab === 'register'
-                ? 'bg-white text-[#ff6600] shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {t.login.registerTab}
-          </button>
-        </div>
-
-        {/* LOGIN FORM */}
-        {activeTab === 'login' && (
-          <div className="space-y-4">
-            {displayLoginError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium">
-                {displayLoginError}
+            {/* Lecturer Portrait + Identity Card */}
+            <div className="flex items-center gap-5 bg-white/5 border border-white/10 rounded-3xl p-4 backdrop-blur-sm">
+              <div className="w-28 h-32 rounded-2xl overflow-hidden border-2 border-[#ff6600]/60 shadow-lg shrink-0 bg-slate-800">
+                <img
+                  src={BRAND_INFO.heroPhoto}
+                  alt={BRAND_INFO.lecturerName}
+                  className="w-full h-full object-cover object-top"
+                />
               </div>
-            )}
+              <div className="min-w-0 space-y-1.5">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#ff9900]">
+                  {t.brand.conductedBy}
+                </span>
+                <h2 className="text-2xl font-black text-white tracking-tight leading-tight">
+                  {BRAND_INFO.lecturerName}
+                </h2>
+                <div className="inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-200 bg-white/10 px-2.5 py-1 rounded-lg border border-white/10">
+                  <GraduationCap className="w-3.5 h-3.5 text-[#ff9900] shrink-0" />
+                  <span>{BRAND_INFO.qualification}</span>
+                </div>
+              </div>
+            </div>
 
-            <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
+            {/* Brand Title & Tagline */}
+            <div className="space-y-2.5">
+              <h1 className="text-3xl font-black tracking-tight text-white leading-tight">
+                {BRAND_INFO.brandName}<span className="text-[#ff6600]">.</span>
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {t.brand.tagline}
+              </p>
+            </div>
+
+            {/* Key Portal Highlights */}
+            <ul className="space-y-2.5 text-xs text-slate-200">
+              {[t.brand.highlight1, t.brand.highlight2, t.brand.highlight3].map((item, idx) => (
+                <li key={idx} className="flex items-center space-x-2.5">
+                  <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="font-semibold">{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Bottom Official Social & WhatsApp Strip */}
+          <div className="relative z-10 pt-6 mt-6 border-t border-white/10 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-black uppercase tracking-wider text-orange-300">
+                {t.brand.connectHeading}
+              </span>
+              <span className="text-[11px] text-slate-400">{t.brand.whatsappHint}</span>
+            </div>
+            <BrandSocialLinks t={t} variant="dark" />
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Auth Card (Login / New Student Registration) */}
+        <div className="lg:col-span-6 w-full max-w-md lg:max-w-none mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-xl p-6 sm:p-8 space-y-5 flex flex-col justify-center">
+          <div className="flex items-center justify-between -mt-1">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#ff6600] bg-orange-50 border border-orange-200/80 px-3 py-1 rounded-full">
+              {BRAND_INFO.shortBrand}
+            </span>
+            <LanguageToggle
+              lang={lang}
+              setLang={setLang}
+              fullLabels
+              title={t.nav.selectLanguage}
+            />
+          </div>
+
+          {/* Compact Lecturer Identity Header (prominent on mobile, clean on desktop) */}
+          <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[#fffaf4] border border-orange-200/70 lg:hidden">
+            <img
+              src={BRAND_INFO.heroPhoto}
+              alt={BRAND_INFO.lecturerName}
+              className="w-14 h-14 rounded-2xl object-cover object-top ring-2 ring-[#ff6600]/40 shrink-0"
+            />
+            <div className="min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-[#ff6600] block">
+                {t.brand.conductedBy}
+              </span>
+              <h2 className="text-base font-black text-slate-900 leading-tight truncate">
+                {BRAND_INFO.lecturerName}
+              </h2>
+              <p className="text-[11px] text-slate-600 font-semibold truncate mt-0.5">
+                {BRAND_INFO.qualification}
+              </p>
+            </div>
+          </div>
+
+          <div className="text-center lg:text-left space-y-1">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              {t.login.title}<span className="text-[#ff6600]">.</span>
+            </h1>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {t.login.subtitle}
+            </p>
+          </div>
+
+          {/* Segmented Tab Switcher */}
+          <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setActiveTab('login')}
+              className={`py-2 text-xs font-bold text-center rounded-lg transition cursor-pointer ${
+                activeTab === 'login'
+                  ? 'bg-white text-[#ff6600] shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {t.login.loginTab}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('register')}
+              className={`py-2 text-xs font-bold text-center rounded-lg transition cursor-pointer ${
+                activeTab === 'register'
+                  ? 'bg-white text-[#ff6600] shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {t.login.registerTab}
+            </button>
+          </div>
+
+          {/* LOGIN FORM */}
+          {activeTab === 'login' && (
+            <div className="space-y-4">
+              {displayLoginError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium">
+                  {displayLoginError}
+                </div>
+              )}
+
+              <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.identifierLabel}</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder={t.login.identifierPlaceholder}
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.passwordLabel}</label>
+                  <input
+                    type="password"
+                    required
+                    placeholder={t.login.passwordPlaceholder}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isLoggingIn}
+                  className="w-full py-3 px-4 rounded-full bg-[#111827] hover:bg-[#ff6600] text-white font-bold text-xs sm:text-sm transition shadow-md hover:-translate-y-0.5 flex items-center justify-center space-x-2 cursor-pointer"
+                >
+                  {isLoggingIn ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>{t.login.signingIn}</span>
+                    </>
+                  ) : (
+                    <span>{t.login.loginButton}</span>
+                  )}
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* REGISTRATION FORM */}
+          {activeTab === 'register' && (
+            <form onSubmit={handleRegisterSubmit} className="space-y-3.5 text-xs">
+              {displayRegError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium">
+                  {displayRegError}
+                </div>
+              )}
+
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.identifierLabel}</label>
+                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.fullNameLabel}</label>
                 <input
                   type="text"
                   required
-                  placeholder={t.login.identifierPlaceholder}
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder={t.login.fullNamePlaceholder}
+                  value={regName}
+                  onChange={(e) => setRegName(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
                 />
               </div>
 
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.indexNoLabel}</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder={t.login.indexNoPlaceholder}
+                    value={regIndexNo}
+                    onChange={(e) => setRegIndexNo(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm font-mono text-slate-900 placeholder:text-slate-400 transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.phoneLabel}</label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder={t.login.phonePlaceholder}
+                    value={regPhone}
+                    onChange={(e) => setRegPhone(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                  />
+                </div>
+              </div>
+
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.passwordLabel}</label>
+                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.emailLabel}</label>
                 <input
-                  type="password"
+                  type="email"
                   required
-                  placeholder={t.login.passwordPlaceholder}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t.login.emailPlaceholder}
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.regPasswordLabel}</label>
+                  <input
+                    type="password"
+                    required
+                    placeholder={t.login.regPasswordPlaceholder}
+                    value={regPassword}
+                    onChange={(e) => setRegPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.confirmPasswordLabel}</label>
+                  <input
+                    type="password"
+                    required
+                    placeholder={t.login.confirmPasswordPlaceholder}
+                    value={regConfirmPassword}
+                    onChange={(e) => setRegConfirmPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                  />
+                </div>
               </div>
 
               <button
                 type="submit"
-                disabled={isLoggingIn}
-                className="w-full py-3 px-4 rounded-full bg-[#111827] hover:bg-[#ff6600] text-white font-bold text-xs sm:text-sm transition shadow-md hover:-translate-y-0.5 flex items-center justify-center space-x-2 cursor-pointer"
+                disabled={isRegistering}
+                className="w-full py-3 px-4 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs sm:text-sm transition shadow-md shadow-orange-500/25 hover:-translate-y-0.5 flex items-center justify-center space-x-2 cursor-pointer"
               >
-                {isLoggingIn ? (
+                {isRegistering ? (
                   <>
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>{t.login.signingIn}</span>
+                    <span>{t.login.registering}</span>
                   </>
                 ) : (
-                  <span>{t.login.loginButton}</span>
+                  <span>{t.login.registerButton}</span>
                 )}
               </button>
             </form>
+          )}
+
+          {/* Mobile-only Official Social & WhatsApp Links */}
+          <div className="lg:hidden pt-4 border-t border-slate-100 space-y-2">
+            <p className="text-[11px] font-bold text-slate-500">{t.brand.whatsappHint}</p>
+            <BrandSocialLinks t={t} variant="light" compact />
           </div>
-        )}
-
-        {/* REGISTRATION FORM */}
-        {activeTab === 'register' && (
-          <form onSubmit={handleRegisterSubmit} className="space-y-3.5 text-xs">
-            {displayRegError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium">
-                {displayRegError}
-              </div>
-            )}
-
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">{t.login.fullNameLabel}</label>
-              <input
-                type="text"
-                required
-                placeholder={t.login.fullNamePlaceholder}
-                value={regName}
-                onChange={(e) => setRegName(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.indexNoLabel}</label>
-                <input
-                  type="text"
-                  required
-                  placeholder={t.login.indexNoPlaceholder}
-                  value={regIndexNo}
-                  onChange={(e) => setRegIndexNo(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm font-mono text-slate-900 placeholder:text-slate-400 transition"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.phoneLabel}</label>
-                <input
-                  type="tel"
-                  required
-                  placeholder={t.login.phonePlaceholder}
-                  value={regPhone}
-                  onChange={(e) => setRegPhone(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">{t.login.emailLabel}</label>
-              <input
-                type="email"
-                required
-                placeholder={t.login.emailPlaceholder}
-                value={regEmail}
-                onChange={(e) => setRegEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.regPasswordLabel}</label>
-                <input
-                  type="password"
-                  required
-                  placeholder={t.login.regPasswordPlaceholder}
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.confirmPasswordLabel}</label>
-                <input
-                  type="password"
-                  required
-                  placeholder={t.login.confirmPasswordPlaceholder}
-                  value={regConfirmPassword}
-                  onChange={(e) => setRegConfirmPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isRegistering}
-              className="w-full py-3 px-4 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs sm:text-sm transition shadow-md shadow-orange-500/25 hover:-translate-y-0.5 flex items-center justify-center space-x-2 cursor-pointer"
-            >
-              {isRegistering ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>{t.login.registering}</span>
-                </>
-              ) : (
-                <span>{t.login.registerButton}</span>
-              )}
-            </button>
-          </form>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -1197,10 +1365,10 @@ function MoodleCoursesView({
 
   return (
     <div className="space-y-6">
-      {/* Course Banner (SwiftDrop Signature Vibrant Orange Gradient Card) */}
+      {/* Course Banner (CM with Hasitha Adikari Signature Orange Gradient Card) */}
       <div className="relative rounded-3xl bg-gradient-to-r from-[#ff7a00] via-[#ff8c00] to-[#ffb800] p-6 sm:p-8 text-white overflow-hidden shadow-lg shadow-orange-500/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
         <div className="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/15 blur-2xl pointer-events-none" />
-        <div className="relative z-10">
+        <div className="relative z-10 flex-1 min-w-0">
           <span className="inline-block text-[10px] font-black uppercase tracking-widest bg-white/20 backdrop-blur-sm text-white px-3 py-1 rounded-full mb-2.5">
             {t.common.courseFullTitle}
           </span>
@@ -1212,15 +1380,34 @@ function MoodleCoursesView({
           </p>
         </div>
 
-        {currentUser.role === 'teacher' && (
-          <button
-            onClick={onOpenAddPaperModal}
-            className="relative z-10 flex items-center space-x-2 px-5 py-2.5 rounded-full bg-white hover:bg-orange-50 text-[#ff6600] font-black text-xs sm:text-sm transition shrink-0 shadow-md cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>{t.courses.addExamPaperBtn}</span>
-          </button>
-        )}
+        <div className="relative z-10 flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-3 shrink-0 w-full md:w-auto">
+          {/* Lecturer Identity Badge */}
+          <div className="flex items-center space-x-3 bg-white/15 backdrop-blur-md border border-white/25 rounded-2xl px-3.5 py-2.5 shadow-sm">
+            <img
+              src={BRAND_INFO.avatarPhoto}
+              alt={BRAND_INFO.lecturerName}
+              className="w-11 h-11 rounded-xl object-cover object-top ring-2 ring-white/60 shrink-0"
+            />
+            <div className="min-w-0 text-left">
+              <span className="text-xs font-black text-white block leading-tight truncate">
+                {BRAND_INFO.lecturerName}
+              </span>
+              <span className="text-[10px] font-semibold text-white/90 block leading-snug">
+                {BRAND_INFO.qualification}
+              </span>
+            </div>
+          </div>
+
+          {currentUser.role === 'teacher' && (
+            <button
+              onClick={onOpenAddPaperModal}
+              className="flex items-center justify-center space-x-2 px-5 py-2.5 rounded-full bg-white hover:bg-orange-50 text-[#ff6600] font-black text-xs sm:text-sm transition shrink-0 shadow-md cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>{t.courses.addExamPaperBtn}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Sidebar + Papers Grid */}

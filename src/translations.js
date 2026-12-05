@@ -1,5 +1,18 @@
-// Bilingual Dictionary for Combined Mathematics A/L Examination Portal
+// Bilingual Dictionary for CM with Hasitha Adikari — A/L Examination Portal
 // Default language: English ('en'), Secondary language: Sinhala ('si')
+
+export const BRAND_INFO = {
+  brandName: 'CM with Hasitha Adikari',
+  shortBrand: 'CM with Hasitha',
+  lecturerName: 'Hasitha Adikari',
+  qualification: 'B.Sc.(Hons) IT&M, University of Moratuwa',
+  phoneDisplay: '072 515 3887',
+  youtubeUrl: 'https://youtube.com/@cmwithhasitha',
+  facebookUrl: 'https://www.facebook.com/share/1DkQagMdPP/',
+  whatsappUrl: 'https://wa.me/94725153887',
+  heroPhoto: '/hasitha-portrait.jpg',
+  avatarPhoto: '/hasitha-suit.jpg',
+};
 
 export const PAPER_SECTIONS = [
   'Home Work Assignment',
@@ -13,14 +26,28 @@ export const PAPER_SECTIONS = [
 export const TRANSLATIONS = {
   en: {
     common: {
-      courseTitle: 'Combined Mathematics',
-      courseFullTitle: 'Combined Mathematics 2026 (A/L)',
-      portalSubtitle: '2026 A/L Testing Portal',
+      courseTitle: 'CM with Hasitha',
+      courseFullTitle: 'CM with Hasitha Adikari • 2026 (A/L)',
+      portalSubtitle: 'Hasitha Adikari • B.Sc.(Hons) IT&M (UoM)',
       cancel: 'Cancel',
       download: 'Download',
       minsUnit: (m) => `${m} mins`,
       studentRole: 'Student',
-      teacherRole: 'Teacher / Admin',
+      teacherRole: 'Lecturer / Admin',
+    },
+    brand: {
+      badge: 'Official A/L Combined Mathematics Portal',
+      conductedBy: 'Conducted by',
+      tagline:
+        'Master Pure & Applied Mathematics with strictly timed real-time papers, 6 organized class sections, and direct lecturer grading.',
+      highlight1: 'Real-Time Timed Exam Integrity',
+      highlight2: '6 Structured Sections & Tutes',
+      highlight3: 'Single PDF & Multi-Photo Uploads',
+      connectHeading: 'Official Channels & Direct Support',
+      whatsappHint: 'Send a direct message via WhatsApp',
+      youtubeLabel: 'YouTube',
+      facebookLabel: 'Facebook',
+      whatsappLabel: 'WhatsApp',
     },
     nav: {
       papers: 'Papers',
@@ -34,7 +61,7 @@ export const TRANSLATIONS = {
       selectLanguage: 'Select Language',
     },
     footer: {
-      portalInfo: 'Combined Mathematics 2026 (A/L) • Online Examination Portal',
+      portalInfo: '© 2026 CM with Hasitha Adikari • B.Sc.(Hons) IT&M, University of Moratuwa',
       loggedInAs: 'Logged in as',
     },
     toasts: {
@@ -81,8 +108,8 @@ export const TRANSLATIONS = {
       confirm: 'Start Exam & View Paper',
     },
     login: {
-      title: 'Combined Mathematics LMS',
-      subtitle: 'A/L Combined Mathematics Online Testing & Examination Portal',
+      title: 'CM with Hasitha Adikari',
+      subtitle: 'A/L Combined Mathematics Online Examination & Paper Portal',
       loginTab: 'Log in',
       registerTab: 'New Student Register',
       identifierLabel: 'Email or Student Index No',
@@ -301,14 +328,28 @@ export const TRANSLATIONS = {
   },
   si: {
     common: {
-      courseTitle: 'Combined Mathematics',
-      courseFullTitle: 'සංයුක්ත ගණිතය 2026 (A/L)',
-      portalSubtitle: '2026 උ/පෙළ විභාග පද්ධතිය',
+      courseTitle: 'CM with Hasitha',
+      courseFullTitle: 'CM with Hasitha Adikari • 2026 (A/L)',
+      portalSubtitle: 'Hasitha Adikari • B.Sc.(Hons) IT&M (UoM)',
       cancel: 'අවලංගු කරන්න',
       download: 'බාගත කරන්න',
       minsUnit: (m) => `විනාඩි ${m}`,
       studentRole: 'ශිෂ්‍යයා',
-      teacherRole: 'ගුරුවරයා / පරිපාලක',
+      teacherRole: 'දේශක / පරිපාලක',
+    },
+    brand: {
+      badge: 'නිල උ/පෙළ සංයුක්ත ගණිතය විභාග පද්ධතිය',
+      conductedBy: 'මෙහෙයවීම',
+      tagline:
+        'නියමිත කාල සීමාවට අනුව මාර්ගගත ප්‍රශ්න පත්‍ර ලිවීම, පන්ති අංශ 6ක් යටතේ නිබන්ධන හා පත්‍ර, සහ ගුරුවරයාගේ සෘජු ඇගයීම් එකම තැනකින්.',
+      highlight1: 'නියමිත කාලයට අනුව මාර්ගගත විභාග',
+      highlight2: 'පන්ති අංශ 6ක් යටතේ පත්‍ර සහ නිබන්ධන',
+      highlight3: 'PDF හා ඡායාරූප මගින් පිළිතුරු භාරදීම',
+      connectHeading: 'නිල නාලිකා සහ සෘජු සම්බන්ධතා',
+      whatsappHint: 'WhatsApp හරහා කෙළින්ම පණිවිඩයක් යැවිය හැකියි',
+      youtubeLabel: 'YouTube',
+      facebookLabel: 'Facebook',
+      whatsappLabel: 'WhatsApp',
     },
     nav: {
       papers: 'ප්‍රශ්න පත්‍ර',
@@ -322,7 +363,7 @@ export const TRANSLATIONS = {
       selectLanguage: 'භාෂාව තෝරන්න',
     },
     footer: {
-      portalInfo: 'සංයුක්ත ගණිතය 2026 (A/L) • මාර්ගගත විභාග පද්ධතිය',
+      portalInfo: '© 2026 CM with Hasitha Adikari • B.Sc.(Hons) IT&M, University of Moratuwa',
       loggedInAs: 'පිවිස සිටින්නේ:',
     },
     toasts: {
@@ -369,7 +410,7 @@ export const TRANSLATIONS = {
       confirm: 'විභාගය අරඹා ප්‍රශ්න පත්‍රය බලන්න',
     },
     login: {
-      title: 'Combined Mathematics LMS',
+      title: 'CM with Hasitha Adikari',
       subtitle: 'උසස් පෙළ සංයුක්ත ගණිතය මාර්ගගත විභාග පද්ධතිය',
       loginTab: 'ඇතුල් වන්න',
       registerTab: 'නව සිසුන් ලියාපදිංචිය',

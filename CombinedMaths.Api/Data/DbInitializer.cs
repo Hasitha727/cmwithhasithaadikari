@@ -93,12 +93,12 @@ public static class DbInitializer
             var teacher = new User
             {
                 Id = "usr-teacher-01",
-                Name = "Teacher / Course Lecturer",
+                Name = "Hasitha Adikari",
                 Role = "teacher",
-                RoleTitle = "Course Lecturer (Combined Mathematics)",
+                RoleTitle = "B.Sc.(Hons) IT&M • University of Moratuwa",
                 Email = !string.IsNullOrWhiteSpace(envTeacherEmail) ? envTeacherEmail : "teacher@maths.lk",
-                PhoneNumber = "0771234567",
-                Initials = "TC",
+                PhoneNumber = "0725153887",
+                Initials = "HA",
                 Password = PasswordHasher.Hash(!string.IsNullOrWhiteSpace(envTeacherPassword) ? envTeacherPassword : "admin"),
                 CreatedAt = DateTime.UtcNow
             };
@@ -109,6 +109,14 @@ public static class DbInitializer
         else
         {
             var updatedTeacher = false;
+            if (existingTeacher.Name == "Teacher / Course Lecturer")
+            {
+                existingTeacher.Name = "Hasitha Adikari";
+                existingTeacher.RoleTitle = "B.Sc.(Hons) IT&M • University of Moratuwa";
+                existingTeacher.PhoneNumber = "0725153887";
+                existingTeacher.Initials = "HA";
+                updatedTeacher = true;
+            }
             if (!string.IsNullOrWhiteSpace(envTeacherEmail) && existingTeacher.Email != envTeacherEmail)
             {
                 existingTeacher.Email = envTeacherEmail;

@@ -1,8 +1,12 @@
+using System.Net;
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using CombinedMaths.Api.Data;
 using CombinedMaths.Api.DTOs;
 using CombinedMaths.Api.Models;
+using CombinedMaths.Api.Services;
 
 namespace CombinedMaths.Api.Controllers;
 
@@ -11,16 +15,30 @@ namespace CombinedMaths.Api.Controllers;
 public class FilesController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly TokenService _tokens;
 
-    public FilesController(AppDbContext context)
+    public FilesController(AppDbContext context, TokenService tokens)
     {
         _context = context;
+        _tokens = tokens;
     }
 
     [HttpPost("upload")]
     [RequestSizeLimit(35 * 1024 * 1024)] // 35 MB max
     public async Task<ActionResult<UploadResultDto>> UploadFile([FromForm] IFormFile file, [FromQuery] string folder = "general")
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
+        if (string.Equals(folder, "papers", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Teacher access required." });
+        }
+
         if (file == null || file.Length == 0)
         {
             return BadRequest(new { message = "No file was uploaded." });
@@ -32,7 +50,7 @@ public class FilesController : ControllerBase
 
         if (!allowedExts.Contains(ext))
         {
-            return BadRequest(new { message = "Only PDF, PNG, and JPG files are supported." });
+            return BadRequest(new { message = "Only PDF, PNG, JPG, and WEBP files are supported." });
         }
 
         var contentType = ext switch
@@ -71,6 +89,97 @@ public class FilesController : ControllerBase
             FileUrl: fileUrl,
             FileSizeMb: fileSizeMb
         ));
+    }
+
+    // Multi-photo submission gallery viewer (renders ordered answer sheet photos with print/download)
+    [HttpGet("gallery")]
+    public async Task<IActionResult> GetImageGallery([FromQuery] string ids)
+    {
+        if (string.IsNullOrWhiteSpace(ids))
+        {
+            return BadRequest(new { message = "No file IDs specified." });
+        }
+
+        var orderedIds = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct()
+            .Take(40)
+            .ToList();
+
+        if (orderedIds.Count == 0)
+        {
+            return BadRequest(new { message = "No valid file IDs specified." });
+        }
+
+        var files = await _context.StoredFiles
+            .Where(f => orderedIds.Contains(f.Id))
+            .Select(f => new { f.Id, f.FileName, f.ContentType, f.SizeBytes })
+            .ToListAsync();
+
+        var fileMap = files.ToDictionary(f => f.Id, StringComparer.Ordinal);
+        var orderedFiles = orderedIds.Where(fileMap.ContainsKey).Select(id => fileMap[id]).ToList();
+
+        if (orderedFiles.Count == 0)
+        {
+            return NotFound(new { message = "No files found." });
+        }
+
+        var sb = new StringBuilder();
+        sb.Append("""
+            <!doctype html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1" />
+              <title>Answer Script Pages</title>
+              <style>
+                body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; }
+                .wrap { max-width: 920px; margin: 0 auto; }
+                .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 14px 20px; margin-bottom: 20px; box-shadow: 0 4px 16px rgba(0,0,0,0.04); }
+                .bar h1 { font-size: 16px; margin: 0; }
+                .btn { background: #ff6600; color: #fff; border: none; border-radius: 999px; padding: 8px 16px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; }
+                .page { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 16px; margin-bottom: 20px; box-shadow: 0 4px 16px rgba(0,0,0,0.03); page-break-inside: avoid; }
+                .meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 12px; color: #475569; }
+                .meta strong { color: #0f172a; }
+                .page img { width: 100%; height: auto; border-radius: 12px; display: block; border: 1px solid #f1f5f9; }
+                @media print { .bar { display: none; } body { background: #fff; padding: 0; } .page { border: none; box-shadow: none; padding: 0; margin-bottom: 12px; } }
+              </style>
+            </head>
+            <body>
+              <div class="wrap">
+                <div class="bar">
+                  <h1>Submitted Answer Script (
+            """);
+        sb.Append(orderedFiles.Count);
+        sb.Append("""
+             Pages)</h1>
+                  <button class="btn" onclick="window.print()">Print / Save as PDF</button>
+                </div>
+            """);
+
+        for (var i = 0; i < orderedFiles.Count; i++)
+        {
+            var f = orderedFiles[i];
+            var encodedId = Uri.EscapeDataString(f.Id);
+            var encodedName = WebUtility.HtmlEncode(f.FileName);
+            var sizeMb = Math.Round((double)f.SizeBytes / (1024 * 1024), 2);
+            sb.Append($"""
+                <div class="page">
+                  <div class="meta">
+                    <span><strong>Page {i + 1}</strong> &bull; {encodedName} ({sizeMb} MB)</span>
+                    <a class="btn" href="/api/files/{encodedId}?download=true">Download</a>
+                  </div>
+                  <img src="/api/files/{encodedId}" alt="Page {i + 1}" />
+                </div>
+            """);
+        }
+
+        sb.Append("""
+              </div>
+            </body>
+            </html>
+            """);
+
+        return Content(sb.ToString(), "text/html; charset=utf-8");
     }
 
     [HttpGet("{id}")]

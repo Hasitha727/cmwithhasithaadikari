@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using CombinedMaths.Api.Data;
 using CombinedMaths.Api.DTOs;
 using CombinedMaths.Api.Models;
+using CombinedMaths.Api.Services;
 
 namespace CombinedMaths.Api.Controllers;
 
@@ -11,15 +12,23 @@ namespace CombinedMaths.Api.Controllers;
 public class SubmissionsController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly TokenService _tokens;
 
-    public SubmissionsController(AppDbContext context)
+    public SubmissionsController(AppDbContext context, TokenService tokens)
     {
         _context = context;
+        _tokens = tokens;
     }
 
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Submission>>> GetSubmissions([FromQuery] string? paperId, [FromQuery] string? studentIndex)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
         var query = _context.Submissions.AsQueryable();
 
         if (!string.IsNullOrEmpty(paperId))
@@ -27,7 +36,14 @@ public class SubmissionsController : ControllerBase
             query = query.Where(s => s.PaperId == paperId);
         }
 
-        if (!string.IsNullOrEmpty(studentIndex))
+        var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        if (!isTeacher)
+        {
+            // Students can ONLY view their own submissions
+            var myIndex = auth.IndexNo ?? string.Empty;
+            query = query.Where(s => s.StudentIndex == myIndex);
+        }
+        else if (!string.IsNullOrEmpty(studentIndex))
         {
             query = query.Where(s => s.StudentIndex == studentIndex);
         }
@@ -39,22 +55,49 @@ public class SubmissionsController : ControllerBase
     [HttpGet("{id}")]
     public async Task<ActionResult<Submission>> GetSubmission(string id)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
         var submission = await _context.Submissions.FindAsync(id);
         if (submission == null)
         {
             return NotFound();
         }
+
+        var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        if (!isTeacher && !string.Equals(submission.StudentIndex, auth.IndexNo, StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Access denied." });
+        }
+
         return Ok(submission);
     }
 
     [HttpPost]
     public async Task<ActionResult<Submission>> Submit([FromBody] SubmitAnswerRequest request)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
+        var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        var effectiveStudentIndex = isTeacher ? request.StudentIndex : (auth.IndexNo ?? request.StudentIndex);
+
+        if (string.IsNullOrWhiteSpace(request.FilePath))
+        {
+            return BadRequest(new { message = "Answer file upload is required before submitting." });
+        }
+
         var now = DateTime.UtcNow;
 
         // Check if there is an active session
         var session = await _context.ExamSessions
-            .Where(s => s.PaperId == request.PaperId && s.StudentIndex == request.StudentIndex && s.IsActive)
+            .Where(s => s.PaperId == request.PaperId && s.StudentIndex == effectiveStudentIndex && s.IsActive)
             .OrderByDescending(s => s.StartedAt)
             .FirstOrDefaultAsync();
 
@@ -82,7 +125,7 @@ public class SubmissionsController : ControllerBase
 
         // Check if previous submission exists
         var existing = await _context.Submissions
-            .FirstOrDefaultAsync(s => s.PaperId == request.PaperId && s.StudentIndex == request.StudentIndex);
+            .FirstOrDefaultAsync(s => s.PaperId == request.PaperId && s.StudentIndex == effectiveStudentIndex);
 
         var submissionId = existing?.Id ?? $"sub-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
 
@@ -90,14 +133,14 @@ public class SubmissionsController : ControllerBase
         submission.Id = submissionId;
         submission.PaperId = request.PaperId;
         submission.StudentName = request.StudentName;
-        submission.StudentIndex = request.StudentIndex;
+        submission.StudentIndex = effectiveStudentIndex;
         submission.StudentEmail = request.StudentEmail;
         var slTime = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(5.5));
         submission.SubmittedAt = slTime.ToString("dddd, d MMMM yyyy, h:mm tt");
         submission.Status = status;
         submission.DurationTakenMins = durationTaken;
         submission.FileName = request.FileName;
-        submission.FilePath = request.FilePath ?? "";
+        submission.FilePath = request.FilePath;
         submission.FileSizeMb = request.FileSizeMb;
         submission.FilesCount = request.FilesCount;
         submission.TabSwitches = tabSwitches;
@@ -119,6 +162,16 @@ public class SubmissionsController : ControllerBase
     [HttpPut("{id}/grade")]
     public async Task<ActionResult<Submission>> Grade(string id, [FromBody] GradeSubmissionRequest request)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+        if (!string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Access denied." });
+        }
+
         var submission = await _context.Submissions.FindAsync(id);
         if (submission == null)
         {
@@ -133,4 +186,3 @@ public class SubmissionsController : ControllerBase
         return Ok(submission);
     }
 }
-

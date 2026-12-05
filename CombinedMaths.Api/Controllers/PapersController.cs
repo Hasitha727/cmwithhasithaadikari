@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using CombinedMaths.Api.Data;
 using CombinedMaths.Api.DTOs;
 using CombinedMaths.Api.Models;
+using CombinedMaths.Api.Services;
 
 namespace CombinedMaths.Api.Controllers;
 
@@ -11,10 +13,12 @@ namespace CombinedMaths.Api.Controllers;
 public class PapersController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly TokenService _tokens;
 
-    public PapersController(AppDbContext context)
+    public PapersController(AppDbContext context, TokenService tokens)
     {
         _context = context;
+        _tokens = tokens;
     }
 
     private static readonly string[] CanonicalSections =
@@ -42,6 +46,12 @@ public class PapersController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Paper>>> GetPapers()
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
         var papers = await _context.Papers.ToListAsync();
         return Ok(papers);
     }
@@ -49,6 +59,12 @@ public class PapersController : ControllerBase
     [HttpGet("{id}")]
     public async Task<ActionResult<Paper>> GetPaper(string id)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
         var paper = await _context.Papers.FindAsync(id);
         if (paper == null)
         {
@@ -60,24 +76,43 @@ public class PapersController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<Paper>> CreatePaper([FromBody] CreatePaperRequest request)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+        if (!string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Teacher access required." });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Title))
+        {
+            return BadRequest(new { message = "Paper title is required." });
+        }
+        if (string.IsNullOrWhiteSpace(request.PdfUrl))
+        {
+            return BadRequest(new { message = "Please upload a Question Paper PDF." });
+        }
+
         var count = await _context.Papers.CountAsync();
         var slTime = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(5.5));
         var paper = new Paper
         {
             Id = $"paper-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
             Code = $"CM-26-P{count + 1}",
-            Title = request.Title,
+            Title = request.Title.Trim(),
             Subject = request.Subject,
             Section = NormalizeSection(request.Section),
             CourseName = "Combined Mathematics 2026 (A/L)",
             DurationMinutes = request.DurationMinutes,
             GracePeriodMinutes = request.GracePeriodMinutes > 0 ? request.GracePeriodMinutes : 15,
             OpenedDate = slTime.ToString("dddd, d MMMM yyyy, h:mm tt"),
-            DueDate = !string.IsNullOrWhiteSpace(request.DueDate) ? request.DueDate : slTime.AddDays(7).ToString("dddd, d MMMM yyyy, 11:59 PM"),
-            PdfUrl = !string.IsNullOrWhiteSpace(request.PdfUrl) ? request.PdfUrl : "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
-            PdfFileName = !string.IsNullOrWhiteSpace(request.PdfFileName) ? request.PdfFileName : "Model_Paper.pdf",
-            PdfFileSize = "2.5 MB",
-            Instructions = !string.IsNullOrWhiteSpace(request.Instructions) ? request.Instructions : "සියලුම ප්‍රශ්න වලට පිළිතුරු සපයන්න.",
+            DueDate = !string.IsNullOrWhiteSpace(request.DueDate) ? request.DueDate.Trim() : slTime.AddDays(7).ToString("dddd, d MMMM yyyy, 11:59 PM"),
+            PdfUrl = request.PdfUrl.Trim(),
+            PdfFileName = !string.IsNullOrWhiteSpace(request.PdfFileName) ? request.PdfFileName.Trim() : "Question_Paper.pdf",
+            PdfFileSize = "PDF",
+            Instructions = !string.IsNullOrWhiteSpace(request.Instructions) ? request.Instructions.Trim() : "Answer all questions clearly. Show all working steps.",
             TotalMarks = request.TotalMarks ?? 100
         };
 
@@ -90,6 +125,16 @@ public class PapersController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeletePaper(string id)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+        if (!string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Teacher access required." });
+        }
+
         var paper = await _context.Papers.FindAsync(id);
         if (paper == null)
         {
@@ -98,19 +143,12 @@ public class PapersController : ControllerBase
 
         // Also delete any submissions, exam sessions, or stored files associated with this paper
         var submissions = await _context.Submissions.Where(s => s.PaperId == id).ToListAsync();
-        var fileIdsToDelete = new List<string>();
+        var fileIdsToDelete = new HashSet<string>(StringComparer.Ordinal);
 
-        if (!string.IsNullOrWhiteSpace(paper.PdfUrl) && paper.PdfUrl.StartsWith("/api/files/"))
-        {
-            fileIdsToDelete.Add(paper.PdfUrl.Substring("/api/files/".Length).Split('?')[0]);
-        }
-
+        CollectFileIds(paper.PdfUrl, fileIdsToDelete);
         foreach (var sub in submissions)
         {
-            if (!string.IsNullOrWhiteSpace(sub.FilePath) && sub.FilePath.StartsWith("/api/files/"))
-            {
-                fileIdsToDelete.Add(sub.FilePath.Substring("/api/files/".Length).Split('?')[0]);
-            }
+            CollectFileIds(sub.FilePath, fileIdsToDelete);
         }
 
         if (fileIdsToDelete.Count > 0)
@@ -129,5 +167,35 @@ public class PapersController : ControllerBase
 
         return NoContent();
     }
-}
 
+    private static void CollectFileIds(string? url, HashSet<string> target)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+
+        if (url.StartsWith("/api/files/gallery", StringComparison.OrdinalIgnoreCase))
+        {
+            var qIdx = url.IndexOf('?');
+            if (qIdx >= 0)
+            {
+                var query = QueryHelpers.ParseQuery(url.Substring(qIdx));
+                if (query.TryGetValue("ids", out var idsVal))
+                {
+                    foreach (var rawId in idsVal.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        target.Add(rawId);
+                    }
+                }
+            }
+            return;
+        }
+
+        if (url.StartsWith("/api/files/", StringComparison.OrdinalIgnoreCase))
+        {
+            var id = url.Substring("/api/files/".Length).Split('?')[0].Trim();
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                target.Add(id);
+            }
+        }
+    }
+}

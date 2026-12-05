@@ -30,24 +30,38 @@ import {
   ClipboardList,
   Flame,
   Calendar,
-  CalendarRange
+  CalendarRange,
+  Users,
+  KeyRound
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------------
-// INITIAL DATA (Real-World: Starts Clean with No Dummy Content)
+// INITIAL DATA & HELPERS
 // ---------------------------------------------------------------------------------
 const INITIAL_PAPERS = [];
 const INITIAL_SUBMISSIONS = [];
+const MAX_UPLOAD_BYTES = 35 * 1024 * 1024; // 35 MB (matches backend FilesController)
 
-const PRESET_USERS = {
-  teacher: {
-    id: 'usr-teacher-01',
-    name: 'Eng. K. A. Perera',
-    role: 'teacher',
-    roleTitle: 'Course Lecturer (Combined Mathematics)',
-    email: 'teacher@maths.lk',
-    initials: 'KP'
-  }
+const getDefaultDueDateInput = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 7);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T23:59`;
+};
+
+const formatDueDateDisplay = (dtLocal) => {
+  if (!dtLocal) return '';
+  const d = new Date(dtLocal);
+  if (Number.isNaN(d.getTime())) return dtLocal;
+  return d.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
 };
 
 const getPaperSection = (paper) => {
@@ -128,30 +142,34 @@ export default function App() {
   });
   const t = TRANSLATIONS[lang];
 
-  // Authentication State
+  // Authentication State (requires valid Bearer token)
   const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('cm_moodle_user');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('cm_moodle_user');
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      return parsed?.token ? parsed : null;
+    } catch {
+      return null;
+    }
   });
 
   // Data persistence
-  const [papers, setPapers] = useState(() => {
-    const saved = localStorage.getItem('cm_moodle_papers');
-    return saved ? JSON.parse(saved) : INITIAL_PAPERS;
-  });
-
-  const [submissions, setSubmissions] = useState(() => {
-    const saved = localStorage.getItem('cm_moodle_submissions');
-    return saved ? JSON.parse(saved) : INITIAL_SUBMISSIONS;
-  });
+  const [papers, setPapers] = useState(INITIAL_PAPERS);
+  const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
+  const [students, setStudents] = useState([]);
 
   // Active Live Exam Session for Current Student
   const [activeSession, setActiveSession] = useState(() => {
-    const saved = localStorage.getItem('cm_active_exam_session');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('cm_active_exam_session');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
 
-  // Navigation: 'courses' | 'assignment' | 'teacher_grading'
+  // Navigation: 'courses' | 'assignment' | 'teacher_grading' | 'teacher_students'
   const [activeView, setActiveView] = useState('courses');
   const [selectedPaperId, setSelectedPaperId] = useState(null);
   const [selectedSection, setSelectedSection] = useState('ALL');
@@ -159,35 +177,94 @@ export default function App() {
   // Modals & UI States
   const [showConfirmStartModal, setShowConfirmStartModal] = useState(false);
   const [showAddPaperModal, setShowAddPaperModal] = useState(false);
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [gradingSubmission, setGradingSubmission] = useState(null);
-  const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
-  const [isBackendConnected, setIsBackendConnected] = useState(false);
 
   // Anti-Cheat: Tab Switch Alert State
   const [tabSwitchAlert, setTabSwitchAlert] = useState(false);
 
-  // Initial Data Load from ASP.NET Core Web API
+  // Authenticated Data Load from ASP.NET Core Web API
   useEffect(() => {
+    if (!currentUser?.token) {
+      return;
+    }
+
+    let cancelled = false;
     async function fetchFromBackend() {
       try {
-        const fetchedPapers = await api.getPapers();
-        setPapers(fetchedPapers || []);
-        setIsBackendConnected(true);
+        const verifiedUser = await api.getMe();
+        if (cancelled) return;
+        if (verifiedUser?.token && verifiedUser.token !== currentUser.token) {
+          localStorage.setItem('cm_moodle_user', JSON.stringify(verifiedUser));
+        }
       } catch {
-        console.info('Backend not available yet, using local state.');
+        if (cancelled) return;
+        localStorage.removeItem('cm_moodle_user');
+        setCurrentUser(null);
+        setActiveSession(null);
+        setToastMessage({ message: TRANSLATIONS[lang].toasts.sessionExpired, type: 'warning' });
+        return;
+      }
+
+      try {
+        const fetchedPapers = await api.getPapers();
+        if (!cancelled) setPapers(fetchedPapers || []);
+      } catch (err) {
+        console.warn('Failed to fetch papers:', err);
       }
 
       try {
         const fetchedSubmissions = await api.getSubmissions();
-        setSubmissions(fetchedSubmissions || []);
-        setIsBackendConnected(true);
-      } catch {
-        // fallback
+        if (!cancelled) setSubmissions(fetchedSubmissions || []);
+      } catch (err) {
+        console.warn('Failed to fetch submissions:', err);
+      }
+
+      if (currentUser.role === 'teacher') {
+        try {
+          const fetchedStudents = await api.getStudents();
+          if (!cancelled) setStudents(fetchedStudents || []);
+        } catch (err) {
+          console.warn('Failed to fetch students:', err);
+        }
       }
     }
     fetchFromBackend();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.token, currentUser?.role, lang]);
+
+  // Restore active exam session from server when student opens a paper
+  useEffect(() => {
+    if (!currentUser?.token || currentUser.role !== 'student' || activeView !== 'assignment' || !selectedPaperId) {
+      return;
+    }
+    if (activeSession && activeSession.paperId === selectedPaperId && activeSession.backendSessionId) {
+      return;
+    }
+    let cancelled = false;
+    api.getActiveSession(currentUser.indexNo, selectedPaperId)
+      .then((serverSession) => {
+        if (cancelled || !serverSession) return;
+        setActiveSession({
+          backendSessionId: serverSession.id,
+          paperId: serverSession.paperId,
+          studentIndex: serverSession.studentIndex,
+          startedAt: serverSession.startedAt,
+          writingEndsAt: serverSession.writingEndsAt,
+          hardCutoffAt: serverSession.hardCutoffAt,
+          durationMinutes: serverSession.durationMinutes,
+          gracePeriodMinutes: serverSession.gracePeriodMinutes,
+          tabSwitches: serverSession.tabSwitches || 0,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.token, currentUser?.role, currentUser?.indexNo, activeView, selectedPaperId, activeSession]);
 
   const handleDeletePaper = async (paperId) => {
     if (!window.confirm(t.confirms.deletePaper)) {
@@ -195,16 +272,34 @@ export default function App() {
     }
     try {
       await api.deletePaper(paperId);
+      setPapers(prev => prev.filter(p => p.id !== paperId));
+      setSubmissions(prev => prev.filter(s => s.paperId !== paperId));
+      if (selectedPaperId === paperId) {
+        setSelectedPaperId(null);
+        setActiveView('courses');
+      }
+      showToast(t.toasts.paperDeleted, 'info');
     } catch (err) {
-      console.warn('API delete paper fallback:', err);
+      showToast(translateBackendError(err.message, lang, err.message), 'error');
     }
-    setPapers(prev => prev.filter(p => p.id !== paperId));
-    setSubmissions(prev => prev.filter(s => s.paperId !== paperId));
-    if (selectedPaperId === paperId) {
-      setSelectedPaperId(null);
-      setActiveView('courses');
+  };
+
+  const handleResetStudentPassword = async (student, newPassword) => {
+    await api.resetStudentPassword(student.id, newPassword);
+    showToast(t.toasts.studentPasswordReset(student.name), 'success');
+  };
+
+  const handleDeleteStudent = async (student) => {
+    if (!window.confirm(t.confirms.deleteStudent(student.name, student.indexNo || ''))) {
+      return;
     }
-    showToast(t.toasts.paperDeleted, 'info');
+    try {
+      await api.deleteStudent(student.id);
+      setStudents(prev => prev.filter(s => s.id !== student.id));
+      showToast(t.toasts.studentDeleted, 'info');
+    } catch (err) {
+      showToast(translateBackendError(err.message, lang, err.message), 'error');
+    }
   };
 
   // Sync with LocalStorage
@@ -220,14 +315,6 @@ export default function App() {
       localStorage.removeItem('cm_moodle_user');
     }
   }, [currentUser]);
-
-  useEffect(() => {
-    localStorage.setItem('cm_moodle_papers', JSON.stringify(papers));
-  }, [papers]);
-
-  useEffect(() => {
-    localStorage.setItem('cm_moodle_submissions', JSON.stringify(submissions));
-  }, [submissions]);
 
   useEffect(() => {
     if (activeSession) {
@@ -267,6 +354,7 @@ export default function App() {
   };
 
   const handleLogin = (user) => {
+    localStorage.setItem('cm_moodle_user', JSON.stringify(user));
     setCurrentUser(user);
     setActiveView('courses');
     const roleLabel = user.role === 'teacher' ? t.common.teacherRole : t.common.studentRole;
@@ -274,9 +362,12 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    localStorage.removeItem('cm_moodle_user');
     setCurrentUser(null);
     setActiveSession(null);
-    setShowUserDropdown(false);
+    setPapers([]);
+    setSubmissions([]);
+    setStudents([]);
     setActiveView('courses');
     setSelectedSection('ALL');
     showToast(t.toasts.loggedOut, 'info');
@@ -289,61 +380,30 @@ export default function App() {
 
   // Student Starts Exam (Paper unlocks and countdown begins simultaneously)
   const handleStartExam = async () => {
-    const now = new Date();
-    const writingEndsAt = new Date(now.getTime() + currentPaper.durationMinutes * 60 * 1000);
-    const hardCutoffAt = new Date(now.getTime() + (currentPaper.durationMinutes + currentPaper.gracePeriodMinutes) * 60 * 1000);
-
-    let backendSession = null;
     try {
-      backendSession = await api.startExamSession(currentPaper.id, currentUser.indexNo);
-      setIsBackendConnected(true);
+      const backendSession = await api.startExamSession(currentPaper.id, currentUser.indexNo);
+      const sessionData = {
+        backendSessionId: backendSession.id,
+        paperId: backendSession.paperId,
+        studentIndex: backendSession.studentIndex,
+        startedAt: backendSession.startedAt,
+        writingEndsAt: backendSession.writingEndsAt,
+        hardCutoffAt: backendSession.hardCutoffAt,
+        durationMinutes: backendSession.durationMinutes,
+        gracePeriodMinutes: backendSession.gracePeriodMinutes,
+        tabSwitches: backendSession.tabSwitches || 0
+      };
+      setActiveSession(sessionData);
+      setShowConfirmStartModal(false);
+      showToast(t.toasts.examStarted, 'warning');
     } catch (err) {
-      console.warn('Backend start session offline fallback:', err);
+      showToast(translateBackendError(err.message, lang, err.message), 'error');
     }
-
-    const sessionData = {
-      backendSessionId: backendSession?.id || null,
-      paperId: currentPaper.id,
-      studentIndex: currentUser.indexNo,
-      startedAt: now.toISOString(),
-      writingEndsAt: writingEndsAt.toISOString(),
-      hardCutoffAt: hardCutoffAt.toISOString(),
-      durationMinutes: currentPaper.durationMinutes,
-      gracePeriodMinutes: currentPaper.gracePeriodMinutes,
-      tabSwitches: 0
-    };
-
-    setActiveSession(sessionData);
-    setShowConfirmStartModal(false);
-    showToast(t.toasts.examStarted, 'warning');
   };
 
-  // Submit Answer Script
+  // Submit Answer Script (Strict server-backed submission — never fakes success if upload/API fails)
   const handleSubmitAnswer = async (payload) => {
     if (!activeSession) return;
-
-    const submissionTime = new Date();
-    const writingDeadline = new Date(activeSession.writingEndsAt);
-    const hardDeadline = new Date(activeSession.hardCutoffAt);
-
-    let status = 'ON_TIME';
-    if (submissionTime > hardDeadline) {
-      status = 'DISQUALIFIED';
-    } else if (submissionTime > writingDeadline) {
-      status = 'LATE';
-    }
-
-    const startTime = new Date(activeSession.startedAt);
-    const durationTakenMins = Math.max(1, Math.round((submissionTime - startTime) / 60000));
-
-    const formattedDate = submissionTime.toLocaleDateString('en-GB', { 
-      weekday: 'long', 
-      day: 'numeric', 
-      month: 'long', 
-      year: 'numeric', 
-      hour: '2-digit', 
-      minute: '2-digit' 
-    });
 
     const subPayload = {
       paperId: activeSession.paperId,
@@ -351,61 +411,41 @@ export default function App() {
       studentName: currentUser.name,
       studentEmail: currentUser.email,
       fileName: payload.fileName,
-      filePath: payload.filePath || '',
+      filePath: payload.filePath,
       fileSizeMb: payload.fileSizeMb,
       filesCount: payload.filesCount,
       tabSwitches: activeSession.tabSwitches || 0
     };
 
-    let savedSub = null;
     try {
-      savedSub = await api.submitAnswer(subPayload);
-      setIsBackendConnected(true);
+      const savedSub = await api.submitAnswer(subPayload);
+
+      if (userSubmission) {
+        setSubmissions(prev => prev.map(s => s.id === (savedSub.id || userSubmission.id) ? savedSub : s));
+      } else {
+        setSubmissions(prev => [savedSub, ...prev.filter(s => s.id !== savedSub.id)]);
+      }
+
+      setActiveSession(null);
+
+      if (savedSub.status === 'ON_TIME') {
+        showToast(t.toasts.submittedOnTime, 'success');
+      } else if (savedSub.status === 'LATE') {
+        showToast(t.toasts.submittedLate, 'warning');
+      } else {
+        showToast(t.toasts.submittedDisqualified, 'error');
+      }
     } catch (err) {
-      console.warn('Backend submit offline fallback:', err);
-    }
-
-    const newSub = savedSub || {
-      id: userSubmission ? userSubmission.id : 'sub-' + Date.now(),
-      paperId: activeSession.paperId,
-      studentName: currentUser.name,
-      studentIndex: currentUser.indexNo,
-      studentEmail: currentUser.email,
-      submittedAt: formattedDate,
-      status: status,
-      durationTakenMins: durationTakenMins,
-      fileName: payload.fileName,
-      filePath: payload.filePath || '',
-      fileSizeMb: payload.fileSizeMb,
-      filesCount: payload.filesCount,
-      tabSwitches: activeSession.tabSwitches || 0,
-      marks: null,
-      feedback: status === 'DISQUALIFIED' ? 'Grace period time limit violated.' : 'Pending lecturer review'
-    };
-
-    if (userSubmission) {
-      setSubmissions(submissions.map(s => s.id === (savedSub?.id || userSubmission.id) ? newSub : s));
-    } else {
-      setSubmissions([newSub, ...submissions.filter(s => s.id !== newSub.id)]);
-    }
-
-    setActiveSession(null);
-
-    if (newSub.status === 'ON_TIME') {
-      showToast(t.toasts.submittedOnTime, 'success');
-    } else if (newSub.status === 'LATE') {
-      showToast(t.toasts.submittedLate, 'warning');
-    } else {
-      showToast(t.toasts.submittedDisqualified, 'error');
+      showToast(t.toasts.uploadFailed(translateBackendError(err.message, lang, err.message)), 'error');
+      throw err;
     }
   };
 
-  // Teacher Adds New Paper
+  // Teacher Adds New Paper (Strict server-backed publish — never falls back to dummy.pdf)
   const handleCreatePaper = async (newPaperData) => {
     const targetSection = newPaperData.section || 'Full Papers';
-    let savedPaper = null;
     try {
-      savedPaper = await api.createPaper({
+      const savedPaper = await api.createPaper({
         title: newPaperData.title,
         subject: newPaperData.subject,
         section: targetSection,
@@ -417,44 +457,25 @@ export default function App() {
         instructions: newPaperData.instructions,
         totalMarks: Number(newPaperData.totalMarks || 100)
       });
-      setIsBackendConnected(true);
+
+      const createdSection = getPaperSection(savedPaper);
+      setPapers(prev => [savedPaper, ...prev]);
+      if (selectedSection !== 'ALL' && selectedSection !== createdSection) {
+        setSelectedSection(createdSection);
+      }
+      setShowAddPaperModal(false);
+      showToast(t.toasts.paperCreated, 'success');
     } catch (err) {
-      console.warn('Backend create paper offline fallback:', err);
+      showToast(t.toasts.paperCreateFailed(translateBackendError(err.message, lang, err.message)), 'error');
+      throw err;
     }
-
-    const newPaper = savedPaper || {
-      id: 'paper-' + Date.now(),
-      code: `CM-26-P${papers.length + 1}`,
-      title: newPaperData.title,
-      subject: newPaperData.subject,
-      section: targetSection,
-      courseName: 'Combined Mathematics 2026 (A/L)',
-      durationMinutes: Number(newPaperData.durationMinutes),
-      gracePeriodMinutes: Number(newPaperData.gracePeriodMinutes || 15),
-      openedDate: new Date().toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      dueDate: newPaperData.dueDate || 'Wednesday, 11 November 2026, 11:59 PM',
-      pdfUrl: newPaperData.pdfUrl || 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
-      pdfFileName: newPaperData.pdfFileName || 'Model_Paper.pdf',
-      pdfFileSize: '2.5 MB',
-      instructions: newPaperData.instructions || t.createPaperModal.defaultInstructions,
-      totalMarks: Number(newPaperData.totalMarks || 100)
-    };
-
-    const createdSection = getPaperSection(newPaper);
-    setPapers([newPaper, ...papers]);
-    if (selectedSection !== 'ALL' && selectedSection !== createdSection) {
-      setSelectedSection(createdSection);
-    }
-    setShowAddPaperModal(false);
-    showToast(t.toasts.paperCreated, 'success');
   };
 
-  // If not logged in, show clean Moodle login
+  // If not logged in, show clean login & student registration page
   if (!currentUser) {
     return (
       <MoodleLoginPage
         onLogin={handleLogin}
-        presetUsers={PRESET_USERS}
         lang={lang}
         setLang={setLang}
         t={t}
@@ -545,16 +566,28 @@ export default function App() {
                 {t.nav.papers}
               </button>
               {currentUser.role === 'teacher' && (
-                <button
-                  onClick={() => setActiveView('teacher_grading')}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                    activeView === 'teacher_grading'
-                      ? 'bg-[#ff6600] text-white shadow-md shadow-orange-500/20'
-                      : 'text-slate-600 hover:text-[#ff6600] hover:bg-orange-50'
-                  }`}
-                >
-                  {t.nav.grading}
-                </button>
+                <>
+                  <button
+                    onClick={() => setActiveView('teacher_grading')}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                      activeView === 'teacher_grading'
+                        ? 'bg-[#ff6600] text-white shadow-md shadow-orange-500/20'
+                        : 'text-slate-600 hover:text-[#ff6600] hover:bg-orange-50'
+                    }`}
+                  >
+                    {t.nav.grading}
+                  </button>
+                  <button
+                    onClick={() => setActiveView('teacher_students')}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                      activeView === 'teacher_students'
+                        ? 'bg-[#ff6600] text-white shadow-md shadow-orange-500/20'
+                        : 'text-slate-600 hover:text-[#ff6600] hover:bg-orange-50'
+                    }`}
+                  >
+                    {t.nav.students}
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -577,6 +610,16 @@ export default function App() {
               setLang={setLang}
               title={t.nav.selectLanguage}
             />
+
+            {/* Change Password Button */}
+            <button
+              onClick={() => setShowChangePasswordModal(true)}
+              className="p-2 rounded-full bg-white hover:bg-orange-50 text-slate-600 hover:text-[#ff6600] border border-slate-200 hover:border-orange-200 text-xs font-bold transition flex items-center cursor-pointer"
+              title={t.nav.changePasswordTitle}
+              aria-label={t.nav.changePasswordTitle}
+            >
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
+            </button>
 
             {/* User Badge */}
             <div className="flex items-center space-x-2 px-1.5 lg:px-3 py-1 bg-orange-50/80 border border-orange-200/70 rounded-full text-xs">
@@ -604,6 +647,36 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {/* Mobile Quick Nav Bar (Teacher / Small Screens) */}
+        {currentUser.role === 'teacher' && (
+          <div className="sm:hidden max-w-6xl mx-auto mt-2 flex items-center justify-center gap-1.5 bg-white/95 backdrop-blur-xl px-3 py-1.5 rounded-full shadow-sm border border-slate-200/80 pointer-events-auto">
+            <button
+              onClick={() => setActiveView('courses')}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                activeView === 'courses' ? 'bg-[#ff6600] text-white' : 'text-slate-600'
+              }`}
+            >
+              {t.nav.papers}
+            </button>
+            <button
+              onClick={() => setActiveView('teacher_grading')}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                activeView === 'teacher_grading' ? 'bg-[#ff6600] text-white' : 'text-slate-600'
+              }`}
+            >
+              {t.nav.grading}
+            </button>
+            <button
+              onClick={() => setActiveView('teacher_students')}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                activeView === 'teacher_students' ? 'bg-[#ff6600] text-white' : 'text-slate-600'
+              }`}
+            >
+              {t.nav.students}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Main Body */}
@@ -634,6 +707,8 @@ export default function App() {
             submission={userSubmission}
             activeSession={activeSession && activeSession.paperId === currentPaper.id ? activeSession : null}
             t={t}
+            lang={lang}
+            onNotify={showToast}
             onRequestStartExam={() => setShowConfirmStartModal(true)}
             onSubmitAnswer={handleSubmitAnswer}
             onCancelExam={() => {
@@ -654,6 +729,15 @@ export default function App() {
             onSelectPaper={(id) => setSelectedPaperId(id)}
             onGradeSubmission={(sub) => setGradingSubmission(sub)}
             onBack={() => setActiveView('assignment')}
+          />
+        ) : activeView === 'teacher_students' && currentUser.role === 'teacher' ? (
+          <MoodleStudentsView
+            students={students}
+            t={t}
+            lang={lang}
+            onResetPassword={handleResetStudentPassword}
+            onDeleteStudent={handleDeleteStudent}
+            onBack={() => setActiveView('courses')}
           />
         ) : (
           <MoodleCoursesView 
@@ -731,9 +815,23 @@ export default function App() {
       {showAddPaperModal && (
         <MoodleCreatePaperModal 
           t={t}
+          lang={lang}
           defaultSection={selectedSection === 'ALL' ? 'Full Papers' : selectedSection}
           onSave={handleCreatePaper}
           onClose={() => setShowAddPaperModal(false)}
+        />
+      )}
+
+      {/* Change Password Modal */}
+      {showChangePasswordModal && (
+        <ChangePasswordModal
+          t={t}
+          lang={lang}
+          onSuccess={() => {
+            setShowChangePasswordModal(false);
+            showToast(t.toasts.passwordChanged, 'success');
+          }}
+          onClose={() => setShowChangePasswordModal(false)}
         />
       )}
 
@@ -746,15 +844,14 @@ export default function App() {
           onSave={async (updatedSub) => {
             try {
               if (updatedSub.marks !== null) {
-                await api.gradeSubmission(updatedSub.id, Number(updatedSub.marks), updatedSub.feedback || '');
-                setIsBackendConnected(true);
+                const saved = await api.gradeSubmission(updatedSub.id, Number(updatedSub.marks), updatedSub.feedback || '');
+                setSubmissions(prev => prev.map(s => s.id === saved.id ? saved : s));
               }
+              setGradingSubmission(null);
+              showToast(t.toasts.gradeSaved, 'success');
             } catch (err) {
-              console.warn('Backend grade submission offline fallback:', err);
+              showToast(translateBackendError(err.message, lang, err.message), 'error');
             }
-            setSubmissions(submissions.map(s => s.id === updatedSub.id ? updatedSub : s));
-            setGradingSubmission(null);
-            showToast(t.toasts.gradeSaved, 'success');
           }}
           onClose={() => setGradingSubmission(null)}
         />
@@ -780,7 +877,7 @@ export default function App() {
 // ---------------------------------------------------------------------------------
 // 1. MOODLE LOGIN & REGISTRATION PAGE
 // ---------------------------------------------------------------------------------
-function MoodleLoginPage({ onLogin, presetUsers, lang, setLang, t }) {
+function MoodleLoginPage({ onLogin, lang, setLang, t }) {
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'register'
   
   // Login Form State
@@ -805,7 +902,7 @@ function MoodleLoginPage({ onLogin, presetUsers, lang, setLang, t }) {
     return translateBackendError(errObj.message, lang, fallback);
   };
 
-  // Handle Real Login
+  // Handle Real Login (server-verified only — no client-side admin bypass)
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setLoginError(null);
@@ -814,15 +911,7 @@ function MoodleLoginPage({ onLogin, presetUsers, lang, setLang, t }) {
       const user = await api.loginWithCredentials(identifier, password);
       onLogin(user);
     } catch (err) {
-      // If backend unreachable or error, check presets
-      const matched = Object.values(presetUsers).find(
-        u => u.email.toLowerCase() === identifier.toLowerCase() || (u.indexNo && u.indexNo.toLowerCase() === identifier.toLowerCase())
-      );
-      if (matched && password === 'admin') {
-        onLogin(matched);
-      } else {
-        setLoginError({ type: 'raw', message: err.message });
-      }
+      setLoginError({ type: 'raw', message: err.message });
     } finally {
       setIsLoggingIn(false);
     }
@@ -962,20 +1051,6 @@ function MoodleLoginPage({ onLogin, presetUsers, lang, setLang, t }) {
                 )}
               </button>
             </form>
-
-            {/* Lecturer Quick Access */}
-            <div className="pt-4 border-t border-slate-100 text-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setIdentifier('teacher@maths.lk');
-                  setPassword('admin');
-                }}
-                className="text-xs font-semibold text-[#ff6600] hover:underline cursor-pointer"
-              >
-                {t.login.adminQuickFill}
-              </button>
-            </div>
           </div>
         )}
 
@@ -1402,6 +1477,8 @@ function MoodleExamAssignmentView({
   submission, 
   activeSession, 
   t,
+  lang,
+  onNotify,
   onRequestStartExam, 
   onSubmitAnswer, 
   onCancelExam,
@@ -1419,6 +1496,7 @@ function MoodleExamAssignmentView({
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedImages, setSelectedImages] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadProgressText, setUploadProgressText] = useState('');
 
   // Countdown Interval
   useEffect(() => {
@@ -1455,28 +1533,39 @@ function MoodleExamAssignmentView({
     return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   };
 
-  // Upload Handlers
+  // Upload Handlers (with 35 MB file size validation)
   const handlePdfChange = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      setSelectedFile({
-        rawFile: file,
-        name: file.name,
-        size: (file.size / (1024 * 1024)).toFixed(2) + ' MB'
-      });
+    if (!file) return;
+    if (file.size > MAX_UPLOAD_BYTES) {
+      onNotify(t.toasts.fileTooLarge, 'error');
+      e.target.value = '';
+      return;
     }
+    setSelectedFile({
+      rawFile: file,
+      name: file.name,
+      size: (file.size / (1024 * 1024)).toFixed(2) + ' MB'
+    });
   };
 
   const handleImagesChange = (e) => {
-    const files = Array.from(e.target.files);
-    if (files.length > 0) {
-      const formatted = files.map((f, idx) => ({
-        id: 'img-' + Date.now() + '-' + idx,
-        name: f.name,
-        sizeMb: (f.size / (1024 * 1024)).toFixed(2)
-      }));
-      setSelectedImages(prev => [...prev, ...formatted]);
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const oversized = files.find(f => f.size > MAX_UPLOAD_BYTES);
+    if (oversized) {
+      onNotify(t.toasts.fileTooLarge, 'error');
+      e.target.value = '';
+      return;
     }
+    const formatted = files.map((f, idx) => ({
+      id: 'img-' + Date.now() + '-' + idx,
+      rawFile: f,
+      name: f.name,
+      sizeMb: (f.size / (1024 * 1024)).toFixed(2)
+    }));
+    setSelectedImages(prev => [...prev, ...formatted]);
+    e.target.value = '';
   };
 
   const removeImage = (id) => {
@@ -1485,33 +1574,51 @@ function MoodleExamAssignmentView({
 
   const triggerSubmit = async () => {
     setIsSubmitting(true);
-    let uploadedPath = '';
+    setUploadProgressText(t.assignment.uploadingAnswer);
     try {
-      if (uploadMode === 'PDF' && selectedFile?.rawFile) {
+      if (uploadMode === 'PDF') {
+        if (!selectedFile?.rawFile) {
+          throw new Error('No PDF selected');
+        }
         const uploadRes = await api.uploadFile(selectedFile.rawFile, 'submissions');
-        uploadedPath = uploadRes.fileUrl;
+        await onSubmitAnswer({
+          fileName: uploadRes.fileName || selectedFile.name,
+          filePath: uploadRes.fileUrl,
+          fileSizeMb: uploadRes.fileSizeMb || selectedFile.size,
+          filesCount: 1
+        });
+      } else {
+        if (selectedImages.length === 0) {
+          throw new Error('No photos selected');
+        }
+        const uploadedIds = [];
+        for (let i = 0; i < selectedImages.length; i++) {
+          setUploadProgressText(t.assignment.uploadingPageProgress(i + 1, selectedImages.length));
+          const img = selectedImages[i];
+          const uploadRes = await api.uploadFile(img.rawFile, 'submissions');
+          const fileId = (uploadRes.fileUrl || '').split('/api/files/')[1]?.split('?')[0];
+          if (!fileId) {
+            throw new Error('Could not save uploaded page image');
+          }
+          uploadedIds.push(fileId);
+        }
+        const totalMb = selectedImages.reduce((sum, img) => sum + parseFloat(img.sizeMb), 0).toFixed(2);
+        const galleryUrl = `/api/files/gallery?ids=${uploadedIds.map(encodeURIComponent).join(',')}`;
+        await onSubmitAnswer({
+          fileName: `Answer_Sheets (${selectedImages.length} Pages)`,
+          filePath: galleryUrl,
+          fileSizeMb: `${totalMb} MB`,
+          filesCount: selectedImages.length
+        });
       }
+      setSelectedFile(null);
+      setSelectedImages([]);
     } catch (err) {
-      console.warn('File upload fallback:', err);
+      onNotify(t.toasts.uploadFailed(translateBackendError(err.message, lang, err.message)), 'error');
+    } finally {
+      setIsSubmitting(false);
+      setUploadProgressText('');
     }
-
-    if (uploadMode === 'PDF') {
-      onSubmitAnswer({
-        fileName: selectedFile.name,
-        filePath: uploadedPath,
-        fileSizeMb: selectedFile.size,
-        filesCount: 1
-      });
-    } else {
-      const totalMb = selectedImages.reduce((sum, img) => sum + parseFloat(img.sizeMb), 0).toFixed(1);
-      onSubmitAnswer({
-        fileName: `Answer_Sheets (${selectedImages.length} Pages)`,
-        filePath: '',
-        fileSizeMb: `${totalMb} MB`,
-        filesCount: selectedImages.length
-      });
-    }
-    setIsSubmitting(false);
   };
 
   const canSubmit = uploadMode === 'PDF' ? !!selectedFile : selectedImages.length > 0;
@@ -1859,7 +1966,7 @@ function MoodleExamAssignmentView({
                       {isSubmitting ? (
                         <>
                           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>{t.assignment.uploadingAnswer}</span>
+                          <span>{uploadProgressText || t.assignment.uploadingAnswer}</span>
                         </>
                       ) : (
                         <>
@@ -1936,13 +2043,25 @@ function MoodleExamAssignmentView({
                           {t.assignment.rowFileSubmissions}
                         </td>
                         <td className="p-3.5 text-slate-800">
-                          <div className="flex items-center space-x-2 text-[#ff6600] font-mono">
-                            <FileText className="w-4 h-4 text-[#ff6600]" />
-                            <span className="font-bold">
-                              {submission.fileName}
-                            </span>
-                            <span className="text-xs text-slate-400">({submission.fileSizeMb})</span>
-                          </div>
+                          {submission.filePath ? (
+                            <a
+                              href={submission.filePath}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center space-x-2 text-[#ff6600] hover:underline font-mono"
+                            >
+                              <FileText className="w-4 h-4 text-[#ff6600] shrink-0" />
+                              <span className="font-bold">{submission.fileName}</span>
+                              <span className="text-xs text-slate-400">({submission.fileSizeMb})</span>
+                              <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            </a>
+                          ) : (
+                            <div className="flex items-center space-x-2 text-[#ff6600] font-mono">
+                              <FileText className="w-4 h-4 text-[#ff6600]" />
+                              <span className="font-bold">{submission.fileName}</span>
+                              <span className="text-xs text-slate-400">({submission.fileSizeMb})</span>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     )}
@@ -1992,13 +2111,14 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
   });
 
   const handleExportCSV = () => {
-    const headers = ['Student ID', 'Full Name', 'Status', 'Grade', 'Duration (Mins)', 'Submission File', 'Submitted At', 'Feedback'];
+    const headers = ['Student ID', 'Full Name', 'Status', 'Grade', 'Duration (Mins)', 'Tab Switches', 'Submission File', 'Submitted At', 'Feedback'];
     const rows = filtered.map(s => [
       s.studentIndex,
       `"${s.studentName}"`,
       s.status,
       s.marks !== null ? s.marks : 'Not graded',
       s.durationTakenMins,
+      s.tabSwitches || 0,
       `"${s.fileName}"`,
       `"${s.submittedAt}"`,
       `"${(s.feedback || '').replace(/"/g, '""')}"`
@@ -2031,25 +2151,44 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-100 p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-lg md:text-xl font-black text-slate-900 flex items-center space-x-2.5 tracking-tight">
             <span className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shrink-0">
               <Layers className="w-5 h-5" />
             </span>
-            <span>{t.grading.headingPrefix} {paper.title}</span>
+            <span className="truncate">{t.grading.headingPrefix} {paper.title}</span>
           </h2>
           <p className="text-xs text-slate-500 mt-1.5">
             {t.grading.subtitle}
           </p>
         </div>
 
-        <button
-          onClick={handleExportCSV}
-          className="flex items-center space-x-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-md shadow-emerald-500/20 cursor-pointer shrink-0"
-        >
-          <FileSpreadsheet className="w-4 h-4" />
-          <span>{t.grading.exportCsv}</span>
-        </button>
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          {papers.length > 1 && (
+            <div className="flex items-center space-x-1.5 text-xs">
+              <span className="font-bold text-slate-500">{t.grading.selectPaperLabel}</span>
+              <select
+                value={paper.id}
+                onChange={(e) => onSelectPaper(e.target.value)}
+                className="px-3.5 py-2 border border-slate-200 rounded-full text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-[#ff6600] cursor-pointer max-w-[220px]"
+              >
+                {papers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code} — {p.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <button
+            onClick={handleExportCSV}
+            className="flex items-center space-x-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-md shadow-emerald-500/20 cursor-pointer shrink-0"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>{t.grading.exportCsv}</span>
+          </button>
+        </div>
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-100 p-4 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
@@ -2090,6 +2229,7 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
                 <th className="p-4">{t.grading.colStudentDetails}</th>
                 <th className="p-4">{t.grading.colStatus}</th>
                 <th className="p-4">{t.grading.colDuration}</th>
+                <th className="p-4">{t.grading.colTabSwitches}</th>
                 <th className="p-4">{t.grading.colGrade}</th>
                 <th className="p-4">{t.grading.colSubmittedAt}</th>
                 <th className="p-4">{t.grading.colAnswerScript}</th>
@@ -2097,7 +2237,13 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filtered.map((sub) => (
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-10 text-center text-slate-400 font-medium">
+                    {t.grading.noSubmissions}
+                  </td>
+                </tr>
+              ) : filtered.map((sub) => (
                 <tr key={sub.id} className="hover:bg-orange-50/20 transition-colors">
                   <td className="p-4">
                     <div className="font-extrabold text-slate-900">{sub.studentName}</div>
@@ -2120,6 +2266,15 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
                   </td>
                   <td className="p-4 font-mono font-semibold text-slate-700">
                     {t.common.minsUnit(sub.durationTakenMins)}
+                  </td>
+                  <td className="p-4 font-mono">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                      (sub.tabSwitches || 0) > 0
+                        ? 'bg-red-50 text-red-700 border-red-200'
+                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                    }`}>
+                      {sub.tabSwitches || 0}
+                    </span>
                   </td>
                   <td className="p-4 font-bold font-mono">
                     {sub.marks !== null ? (
@@ -2171,7 +2326,7 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
 // ---------------------------------------------------------------------------------
 // 5. CREATE PAPER MODAL (Teacher Uploads Question Paper PDF)
 // ---------------------------------------------------------------------------------
-function MoodleCreatePaperModal({ t, defaultSection = 'Full Papers', onSave, onClose }) {
+function MoodleCreatePaperModal({ t, lang, defaultSection = 'Full Papers', onSave, onClose }) {
   const [title, setTitle] = useState('');
   const [section, setSection] = useState(
     PAPER_SECTIONS.includes(defaultSection) ? defaultSection : 'Full Papers'
@@ -2179,49 +2334,57 @@ function MoodleCreatePaperModal({ t, defaultSection = 'Full Papers', onSave, onC
   const [subject, setSubject] = useState('Pure Mathematics');
   const [durationMinutes, setDurationMinutes] = useState('180');
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState('15');
-  const [dueDate, setDueDate] = useState('Wednesday, 11 November 2026, 11:59 PM');
+  const [dueDateInput, setDueDateInput] = useState(getDefaultDueDateInput);
   const [instructions, setInstructions] = useState(t.createPaperModal.defaultInstructions);
   const [pdfFile, setPdfFile] = useState(null);
+  const [formError, setFormError] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const handlePdfUpload = (e) => {
+    setFormError(null);
     const file = e.target.files[0];
-    if (file) {
-      setPdfFile({
-        rawFile: file,
-        name: file.name,
-        size: (file.size / (1024 * 1024)).toFixed(2) + ' MB'
-      });
+    if (!file) return;
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setFormError(t.toasts.fileTooLarge);
+      e.target.value = '';
+      return;
     }
+    setPdfFile({
+      rawFile: file,
+      name: file.name,
+      size: (file.size / (1024 * 1024)).toFixed(2) + ' MB'
+    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError(null);
     if (!title.trim()) return;
 
-    let uploadedUrl = 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf';
-    let uploadedName = 'Question_Paper.pdf';
-
-    if (pdfFile?.rawFile) {
-      try {
-        const uploadRes = await api.uploadFile(pdfFile.rawFile, 'papers');
-        uploadedUrl = uploadRes.fileUrl;
-        uploadedName = uploadRes.fileName;
-      } catch (err) {
-        console.warn('Paper upload fallback:', err);
-      }
+    if (!pdfFile?.rawFile) {
+      setFormError(t.createPaperModal.pdfRequiredError);
+      return;
     }
 
-    onSave({
-      title,
-      section,
-      subject,
-      durationMinutes,
-      gracePeriodMinutes,
-      dueDate,
-      instructions,
-      pdfUrl: uploadedUrl,
-      pdfFileName: uploadedName
-    });
+    setIsSaving(true);
+    try {
+      const uploadRes = await api.uploadFile(pdfFile.rawFile, 'papers');
+      await onSave({
+        title: title.trim(),
+        section,
+        subject,
+        durationMinutes,
+        gracePeriodMinutes,
+        dueDate: formatDueDateDisplay(dueDateInput),
+        instructions,
+        pdfUrl: uploadRes.fileUrl,
+        pdfFileName: uploadRes.fileName || pdfFile.name
+      });
+    } catch (err) {
+      setFormError(translateBackendError(err.message, lang, err.message));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -2235,6 +2398,12 @@ function MoodleCreatePaperModal({ t, defaultSection = 'Full Papers', onSave, onC
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          {formError && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-semibold">
+              {formError}
+            </div>
+          )}
+
           <div>
             <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.paperTitleLabel}</label>
             <input
@@ -2289,17 +2458,29 @@ function MoodleCreatePaperModal({ t, defaultSection = 'Full Papers', onSave, onC
             </div>
           </div>
 
-          <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.graceBufferLabel}</label>
-            <input
-              type="number"
-              required
-              min="2"
-              max="60"
-              value={gracePeriodMinutes}
-              onChange={(e) => setGracePeriodMinutes(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.graceBufferLabel}</label>
+              <input
+                type="number"
+                required
+                min="2"
+                max="60"
+                value={gracePeriodMinutes}
+                onChange={(e) => setGracePeriodMinutes(e.target.value)}
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.dueDateLabel}</label>
+              <input
+                type="datetime-local"
+                required
+                value={dueDateInput}
+                onChange={(e) => setDueDateInput(e.target.value)}
+                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+              />
+            </div>
           </div>
 
           <div className="p-3.5 bg-[#fffaf4] border border-orange-200/80 rounded-2xl space-y-2">
@@ -2335,6 +2516,7 @@ function MoodleCreatePaperModal({ t, defaultSection = 'Full Papers', onSave, onC
           <div className="flex justify-end space-x-2.5 pt-3.5 border-t border-slate-100">
             <button
               type="button"
+              disabled={isSaving}
               onClick={onClose}
               className="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
             >
@@ -2342,9 +2524,17 @@ function MoodleCreatePaperModal({ t, defaultSection = 'Full Papers', onSave, onC
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs shadow-md shadow-orange-500/25 transition cursor-pointer"
+              disabled={isSaving}
+              className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] disabled:opacity-60 text-white font-bold text-xs shadow-md shadow-orange-500/25 transition cursor-pointer flex items-center space-x-2"
             >
-              {t.createPaperModal.saveAndPublish}
+              {isSaving ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>{t.createPaperModal.uploadingPaper}</span>
+                </>
+              ) : (
+                <span>{t.createPaperModal.saveAndPublish}</span>
+              )}
             </button>
           </div>
         </form>
@@ -2429,6 +2619,310 @@ function MoodleGradeModal({ submission, paper, t, onSave, onClose }) {
               className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs shadow-md shadow-orange-500/25 transition cursor-pointer"
             >
               {t.gradeModal.saveChanges}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------
+// 7. TEACHER REGISTERED STUDENTS MANAGEMENT VIEW
+// ---------------------------------------------------------------------------------
+function MoodleStudentsView({ students, t, lang, onResetPassword, onDeleteStudent, onBack }) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [resetTarget, setResetTarget] = useState(null);
+  const [newPass, setNewPass] = useState('');
+  const [resetError, setResetError] = useState(null);
+  const [isResetting, setIsResetting] = useState(false);
+
+  const filtered = students.filter((st) => {
+    const q = searchQuery.toLowerCase();
+    return (
+      (st.name || '').toLowerCase().includes(q) ||
+      (st.indexNo || '').toLowerCase().includes(q) ||
+      (st.email || '').toLowerCase().includes(q) ||
+      (st.phoneNumber || '').toLowerCase().includes(q)
+    );
+  });
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    setResetError(null);
+    if (newPass.length < 4) {
+      setResetError(t.login.passwordTooShort);
+      return;
+    }
+    setIsResetting(true);
+    try {
+      await onResetPassword(resetTarget, newPass);
+      setResetTarget(null);
+      setNewPass('');
+    } catch (err) {
+      setResetError(translateBackendError(err.message, lang, err.message));
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+        <span className="text-slate-900 font-extrabold">{t.students.heading}</span>
+        <button onClick={onBack} className="text-[#ff6600] hover:underline cursor-pointer">
+          &larr; {t.assignment.backToPapers}
+        </button>
+      </div>
+
+      <div className="bg-white rounded-3xl border border-slate-100 p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg md:text-xl font-black text-slate-900 flex items-center space-x-2.5 tracking-tight">
+            <span className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </span>
+            <span>{t.students.heading}</span>
+          </h2>
+          <p className="text-xs text-slate-500 mt-1.5">{t.students.subtitle}</p>
+        </div>
+
+        <span className="text-xs text-[#ff6600] font-black font-mono px-3.5 py-1.5 rounded-full bg-orange-50 border border-orange-200/80 shrink-0">
+          {t.students.totalCount(students.length)}
+        </span>
+      </div>
+
+      <div className="bg-white rounded-3xl border border-slate-100 p-4 shadow-[0_8px_30px_rgb(0,0,0,0.03)]">
+        <div className="relative w-full sm:w-96">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
+          <input
+            type="text"
+            placeholder={t.students.searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 border border-slate-200/70 rounded-full focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-orange-100 text-xs bg-[#f8f8f6] text-slate-900 placeholder:text-slate-400 shadow-inner transition"
+          />
+        </div>
+      </div>
+
+      <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead className="bg-slate-50/80 border-b border-slate-100 text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+              <tr>
+                <th className="p-4">{t.students.colName}</th>
+                <th className="p-4">{t.students.colIndex}</th>
+                <th className="p-4">{t.students.colPhone}</th>
+                <th className="p-4">{t.students.colEmail}</th>
+                <th className="p-4 text-right">{t.students.colActions}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-700">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-10 text-center text-slate-400 font-medium">
+                    {t.students.empty}
+                  </td>
+                </tr>
+              ) : filtered.map((st) => (
+                <tr key={st.id} className="hover:bg-orange-50/20 transition-colors">
+                  <td className="p-4 font-extrabold text-slate-900">{st.name}</td>
+                  <td className="p-4 font-mono font-bold text-[#ff6600]">{st.indexNo || '-'}</td>
+                  <td className="p-4 font-mono text-slate-600">{st.phoneNumber || '-'}</td>
+                  <td className="p-4 text-slate-600">{st.email}</td>
+                  <td className="p-4 text-right">
+                    <div className="inline-flex items-center space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetTarget(st);
+                          setNewPass('');
+                          setResetError(null);
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-orange-50 hover:bg-[#ff6600] text-[#ff6600] hover:text-white border border-orange-200 font-bold text-xs transition cursor-pointer"
+                      >
+                        {t.students.resetPasswordBtn}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteStudent(st)}
+                        className="p-1.5 rounded-full text-rose-500 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition cursor-pointer"
+                        title={t.students.deleteBtn}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Reset Student Password Modal */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl border border-slate-100 max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-black text-slate-900">{t.students.resetModalTitle}</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  <b className="text-[#ff6600]">{resetTarget.name}</b> ({resetTarget.indexNo})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleResetSubmit} className="space-y-4 text-xs">
+              {resetError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-semibold">
+                  {resetError}
+                </div>
+              )}
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1.5">{t.students.newPasswordLabel}</label>
+                <input
+                  type="text"
+                  required
+                  placeholder={t.students.newPasswordPlaceholder}
+                  value={newPass}
+                  onChange={(e) => setNewPass(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono text-slate-900"
+                />
+              </div>
+              <div className="flex justify-end space-x-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(null)}
+                  className="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                >
+                  {t.common.cancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isResetting}
+                  className="px-5 py-2 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold shadow-md shadow-orange-500/20 cursor-pointer"
+                >
+                  {t.students.savePasswordBtn}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------
+// 8. CHANGE PASSWORD MODAL (Teacher & Students)
+// ---------------------------------------------------------------------------------
+function ChangePasswordModal({ t, lang, onSuccess, onClose }) {
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (newPassword !== confirmPassword) {
+      setErrorMsg(t.passwordModal.mismatch);
+      return;
+    }
+    if (newPassword.length < 6) {
+      setErrorMsg(t.passwordModal.tooShort);
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await api.changePassword(currentPassword, newPassword);
+      onSuccess();
+    } catch (err) {
+      setErrorMsg(translateBackendError(err.message, lang, err.message));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+      <div className="bg-white rounded-3xl border border-slate-100 max-w-md w-full p-6 md:p-7 space-y-5 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+          <div>
+            <h3 className="text-base font-black text-slate-900 tracking-tight">{t.passwordModal.heading}</h3>
+            <p className="text-xs text-slate-500 mt-0.5">{t.passwordModal.subtitle}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          {errorMsg && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-semibold">
+              {errorMsg}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1.5">{t.passwordModal.currentLabel}</label>
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs text-slate-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1.5">{t.passwordModal.newLabel}</label>
+            <input
+              type="password"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs text-slate-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1.5">{t.passwordModal.confirmLabel}</label>
+            <input
+              type="password"
+              required
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs text-slate-900"
+            />
+          </div>
+
+          <div className="flex justify-end space-x-2.5 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold shadow-md shadow-orange-500/25 cursor-pointer"
+            >
+              {isSaving ? t.passwordModal.saving : t.passwordModal.saveBtn}
             </button>
           </div>
         </form>

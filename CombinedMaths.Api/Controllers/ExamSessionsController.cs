@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using CombinedMaths.Api.Data;
 using CombinedMaths.Api.DTOs;
 using CombinedMaths.Api.Models;
+using CombinedMaths.Api.Services;
 
 namespace CombinedMaths.Api.Controllers;
 
@@ -11,17 +12,28 @@ namespace CombinedMaths.Api.Controllers;
 public class ExamSessionsController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly TokenService _tokens;
 
-    public ExamSessionsController(AppDbContext context)
+    public ExamSessionsController(AppDbContext context, TokenService tokens)
     {
         _context = context;
+        _tokens = tokens;
     }
 
     [HttpGet("active")]
     public async Task<ActionResult<ExamSession?>> GetActiveSession([FromQuery] string studentIndex, [FromQuery] string paperId)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
+        var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        var effectiveIndex = isTeacher ? studentIndex : (auth.IndexNo ?? studentIndex);
+
         var session = await _context.ExamSessions
-            .Where(s => s.StudentIndex == studentIndex && s.PaperId == paperId && s.IsActive)
+            .Where(s => s.StudentIndex == effectiveIndex && s.PaperId == paperId && s.IsActive)
             .OrderByDescending(s => s.StartedAt)
             .FirstOrDefaultAsync();
 
@@ -31,15 +43,24 @@ public class ExamSessionsController : ControllerBase
     [HttpPost("start")]
     public async Task<ActionResult<ExamSession>> Start([FromBody] StartExamRequest request)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
         var paper = await _context.Papers.FindAsync(request.PaperId);
         if (paper == null)
         {
             return NotFound(new { message = "Paper not found" });
         }
 
+        var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        var effectiveIndex = isTeacher ? request.StudentIndex : (auth.IndexNo ?? request.StudentIndex);
+
         // Close any existing active sessions for this student & paper
         var existingSessions = await _context.ExamSessions
-            .Where(s => s.StudentIndex == request.StudentIndex && s.PaperId == request.PaperId && s.IsActive)
+            .Where(s => s.StudentIndex == effectiveIndex && s.PaperId == request.PaperId && s.IsActive)
             .ToListAsync();
 
         foreach (var s in existingSessions)
@@ -54,7 +75,7 @@ public class ExamSessionsController : ControllerBase
         var session = new ExamSession
         {
             PaperId = paper.Id,
-            StudentIndex = request.StudentIndex,
+            StudentIndex = effectiveIndex,
             StartedAt = now,
             WritingEndsAt = writingEndsAt,
             HardCutoffAt = hardCutoffAt,
@@ -73,10 +94,22 @@ public class ExamSessionsController : ControllerBase
     [HttpPost("{id}/tab-switch")]
     public async Task<ActionResult<ExamSession>> LogTabSwitch(int id)
     {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
         var session = await _context.ExamSessions.FindAsync(id);
         if (session == null)
         {
             return NotFound(new { message = "Session not found" });
+        }
+
+        var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        if (!isTeacher && !string.Equals(session.StudentIndex, auth.IndexNo, StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Access denied." });
         }
 
         session.TabSwitches += 1;
@@ -85,4 +118,3 @@ public class ExamSessionsController : ControllerBase
         return Ok(session);
     }
 }
-

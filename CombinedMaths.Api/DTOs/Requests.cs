@@ -1,8 +1,15 @@
 namespace CombinedMaths.Api.DTOs;
 
-public record LoginRequest(string UserId);
-
 public record LoginCredentialsRequest(string Identifier, string Password);
+
+public record ChangePasswordRequest(
+    string CurrentPassword,
+    string NewPassword
+);
+
+public record ResetStudentPasswordRequest(
+    string NewPassword
+);
 
 public record RegisterStudentRequest(
     string Name,

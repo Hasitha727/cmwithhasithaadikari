@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using CombinedMaths.Api.Models;
+using CombinedMaths.Api.Services;
 
 namespace CombinedMaths.Api.Data;
 
@@ -82,8 +83,12 @@ public static class DbInitializer
             }
         }
 
-        // Ensure teacher account exists
-        if (!context.Users.Any(u => u.Role == "teacher"))
+        // Ensure teacher account exists & apply optional Render env overrides (TEACHER_EMAIL / TEACHER_PASSWORD)
+        var envTeacherEmail = Environment.GetEnvironmentVariable("TEACHER_EMAIL")?.Trim().ToLowerInvariant();
+        var envTeacherPassword = Environment.GetEnvironmentVariable("TEACHER_PASSWORD")?.Trim();
+
+        var existingTeacher = context.Users.FirstOrDefault(u => u.Role == "teacher");
+        if (existingTeacher == null)
         {
             var teacher = new User
             {
@@ -91,14 +96,44 @@ public static class DbInitializer
                 Name = "Teacher / Course Lecturer",
                 Role = "teacher",
                 RoleTitle = "Course Lecturer (Combined Mathematics)",
-                Email = "teacher@maths.lk",
+                Email = !string.IsNullOrWhiteSpace(envTeacherEmail) ? envTeacherEmail : "teacher@maths.lk",
                 PhoneNumber = "0771234567",
                 Initials = "TC",
-                Password = "admin",
+                Password = PasswordHasher.Hash(!string.IsNullOrWhiteSpace(envTeacherPassword) ? envTeacherPassword : "admin"),
                 CreatedAt = DateTime.UtcNow
             };
 
             context.Users.Add(teacher);
+            context.SaveChanges();
+        }
+        else
+        {
+            var updatedTeacher = false;
+            if (!string.IsNullOrWhiteSpace(envTeacherEmail) && existingTeacher.Email != envTeacherEmail)
+            {
+                existingTeacher.Email = envTeacherEmail;
+                updatedTeacher = true;
+            }
+            if (!string.IsNullOrWhiteSpace(envTeacherPassword) &&
+                !PasswordHasher.Verify(envTeacherPassword, existingTeacher.Password, out _))
+            {
+                existingTeacher.Password = PasswordHasher.Hash(envTeacherPassword);
+                updatedTeacher = true;
+            }
+            if (updatedTeacher)
+            {
+                context.SaveChanges();
+            }
+        }
+
+        // Automatically upgrade any legacy plaintext passwords in DB to PBKDF2-SHA256 hashes
+        var legacyUsers = context.Users.ToList().Where(u => !PasswordHasher.IsHashed(u.Password)).ToList();
+        if (legacyUsers.Count > 0)
+        {
+            foreach (var u in legacyUsers)
+            {
+                u.Password = PasswordHasher.Hash(u.Password);
+            }
             context.SaveChanges();
         }
     }

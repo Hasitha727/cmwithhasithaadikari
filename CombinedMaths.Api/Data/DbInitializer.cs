@@ -28,6 +28,14 @@ public static class DbInitializer
             context.Database.ExecuteSqlRaw("""
                 ALTER TABLE "Papers" ADD COLUMN IF NOT EXISTS "Section" TEXT NOT NULL DEFAULT 'Full Papers';
                 """);
+
+            context.Database.ExecuteSqlRaw("""
+                ALTER TABLE "Papers" ADD COLUMN IF NOT EXISTS "Visibility" TEXT NOT NULL DEFAULT 'ALL';
+                """);
+
+            context.Database.ExecuteSqlRaw("""
+                ALTER TABLE "Papers" ADD COLUMN IF NOT EXISTS "AssignedStudentIdsJson" TEXT NOT NULL DEFAULT '[]';
+                """);
         }
         else if (context.Database.IsSqlite())
         {
@@ -52,25 +60,39 @@ public static class DbInitializer
 
             try
             {
-                var hasSection = false;
+                var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 using (var cmd = conn.CreateCommand())
                 {
                     cmd.CommandText = """PRAGMA table_info("Papers");""";
                     using var reader = cmd.ExecuteReader();
                     while (reader.Read())
                     {
-                        if (string.Equals(reader["name"]?.ToString(), "Section", StringComparison.OrdinalIgnoreCase))
+                        var colName = reader["name"]?.ToString();
+                        if (!string.IsNullOrEmpty(colName))
                         {
-                            hasSection = true;
-                            break;
+                            existingColumns.Add(colName);
                         }
                     }
                 }
 
-                if (!hasSection)
+                if (!existingColumns.Contains("Section"))
                 {
                     context.Database.ExecuteSqlRaw("""
                         ALTER TABLE "Papers" ADD COLUMN "Section" TEXT NOT NULL DEFAULT 'Full Papers';
+                        """);
+                }
+
+                if (!existingColumns.Contains("Visibility"))
+                {
+                    context.Database.ExecuteSqlRaw("""
+                        ALTER TABLE "Papers" ADD COLUMN "Visibility" TEXT NOT NULL DEFAULT 'ALL';
+                        """);
+                }
+
+                if (!existingColumns.Contains("AssignedStudentIdsJson"))
+                {
+                    context.Database.ExecuteSqlRaw("""
+                        ALTER TABLE "Papers" ADD COLUMN "AssignedStudentIdsJson" TEXT NOT NULL DEFAULT '[]';
                         """);
                 }
             }

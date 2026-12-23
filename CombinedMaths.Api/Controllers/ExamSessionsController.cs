@@ -56,6 +56,11 @@ public class ExamSessionsController : ControllerBase
         }
 
         var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        if (!isTeacher && !paper.CanStudentAccess(auth.UserId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "You do not have access to this paper." });
+        }
+
         var effectiveIndex = isTeacher ? request.StudentIndex : (auth.IndexNo ?? request.StudentIndex);
 
         // Close any existing active sessions for this student & paper

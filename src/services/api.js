@@ -151,6 +151,18 @@ export const api = {
     return res.json();
   },
 
+  async updatePaperVisibility(paperId, visibility, assignedStudentIds = []) {
+    const res = await fetch(`${API_BASE}/papers/${encodeURIComponent(paperId)}/visibility`, {
+      method: 'PUT',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ visibility, assignedStudentIds }),
+    });
+    if (!res.ok) {
+      throw new Error(await parseError(res, 'Failed to update paper visibility'));
+    }
+    return res.json();
+  },
+
   async deletePaper(id) {
     const res = await fetch(`${API_BASE}/papers/${encodeURIComponent(id)}`, {
       method: 'DELETE',

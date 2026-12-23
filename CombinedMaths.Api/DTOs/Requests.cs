@@ -29,7 +29,14 @@ public record CreatePaperRequest(
     string? PdfFileName,
     string? Instructions,
     int? TotalMarks,
-    string? Section = null
+    string? Section = null,
+    string? Visibility = null,
+    List<string>? AssignedStudentIds = null
+);
+
+public record UpdatePaperVisibilityRequest(
+    string Visibility,
+    List<string>? AssignedStudentIds = null
 );
 
 public record StartExamRequest(

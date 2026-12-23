@@ -43,6 +43,27 @@ public class PapersController : ControllerBase
         return match ?? trimmed;
     }
 
+    private static string NormalizeVisibility(string? visibility)
+    {
+        return string.Equals(visibility?.Trim(), "SELECTED", StringComparison.OrdinalIgnoreCase)
+            ? "SELECTED"
+            : "ALL";
+    }
+
+    private static List<string> NormalizeStudentIds(List<string>? studentIds)
+    {
+        if (studentIds == null || studentIds.Count == 0)
+        {
+            return new List<string>();
+        }
+
+        return studentIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Paper>>> GetPapers()
     {
@@ -53,6 +74,12 @@ public class PapersController : ControllerBase
         }
 
         var papers = await _context.Papers.ToListAsync();
+        var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        if (!isTeacher)
+        {
+            papers = papers.Where(p => p.CanStudentAccess(auth.UserId)).ToList();
+        }
+
         return Ok(papers);
     }
 
@@ -70,6 +97,13 @@ public class PapersController : ControllerBase
         {
             return NotFound();
         }
+
+        var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        if (!isTeacher && !paper.CanStudentAccess(auth.UserId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "You do not have access to this paper." });
+        }
+
         return Ok(paper);
     }
 
@@ -95,6 +129,16 @@ public class PapersController : ControllerBase
             return BadRequest(new { message = "Please upload a Question Paper PDF." });
         }
 
+        var visibility = NormalizeVisibility(request.Visibility);
+        var assignedStudentIds = visibility == "SELECTED"
+            ? NormalizeStudentIds(request.AssignedStudentIds)
+            : new List<string>();
+
+        if (visibility == "SELECTED" && assignedStudentIds.Count == 0)
+        {
+            return BadRequest(new { message = "Please select at least one student for this paper." });
+        }
+
         var count = await _context.Papers.CountAsync();
         var slTime = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(5.5));
         var paper = new Paper
@@ -113,13 +157,51 @@ public class PapersController : ControllerBase
             PdfFileName = !string.IsNullOrWhiteSpace(request.PdfFileName) ? request.PdfFileName.Trim() : "Question_Paper.pdf",
             PdfFileSize = "PDF",
             Instructions = !string.IsNullOrWhiteSpace(request.Instructions) ? request.Instructions.Trim() : "Answer all questions clearly. Show all working steps.",
-            TotalMarks = request.TotalMarks ?? 100
+            TotalMarks = request.TotalMarks ?? 100,
+            Visibility = visibility,
+            AssignedStudentIds = assignedStudentIds
         };
 
         _context.Papers.Add(paper);
         await _context.SaveChangesAsync();
 
         return CreatedAtAction(nameof(GetPaper), new { id = paper.Id }, paper);
+    }
+
+    [HttpPut("{id}/visibility")]
+    public async Task<ActionResult<Paper>> UpdatePaperVisibility(string id, [FromBody] UpdatePaperVisibilityRequest request)
+    {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+        if (!string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Teacher access required." });
+        }
+
+        var paper = await _context.Papers.FindAsync(id);
+        if (paper == null)
+        {
+            return NotFound(new { message = "Paper not found." });
+        }
+
+        var visibility = NormalizeVisibility(request.Visibility);
+        var assignedStudentIds = visibility == "SELECTED"
+            ? NormalizeStudentIds(request.AssignedStudentIds)
+            : new List<string>();
+
+        if (visibility == "SELECTED" && assignedStudentIds.Count == 0)
+        {
+            return BadRequest(new { message = "Please select at least one student for this paper." });
+        }
+
+        paper.Visibility = visibility;
+        paper.AssignedStudentIds = assignedStudentIds;
+        await _context.SaveChangesAsync();
+
+        return Ok(paper);
     }
 
     [HttpDelete("{id}")]

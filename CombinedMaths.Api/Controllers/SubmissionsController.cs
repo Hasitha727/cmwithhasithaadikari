@@ -86,6 +86,16 @@ public class SubmissionsController : ControllerBase
         }
 
         var isTeacher = string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase);
+        var paper = await _context.Papers.FindAsync(request.PaperId);
+        if (paper == null)
+        {
+            return NotFound(new { message = "Paper not found." });
+        }
+        if (!isTeacher && !paper.CanStudentAccess(auth.UserId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "You do not have access to this paper." });
+        }
+
         var effectiveStudentIndex = isTeacher ? request.StudentIndex : (auth.IndexNo ?? request.StudentIndex);
 
         if (string.IsNullOrWhiteSpace(request.FilePath))

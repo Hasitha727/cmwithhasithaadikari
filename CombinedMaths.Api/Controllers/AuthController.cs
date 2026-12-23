@@ -258,6 +258,19 @@ public class AuthController : ControllerBase
             return NotFound(new { message = "Student not found." });
         }
 
+        // Remove this student from any paper's AssignedStudentIds list
+        var restrictedPapers = await _context.Papers
+            .Where(p => p.Visibility == "SELECTED")
+            .ToListAsync();
+        foreach (var paper in restrictedPapers)
+        {
+            var ids = paper.AssignedStudentIds;
+            if (ids.Remove(student.Id))
+            {
+                paper.AssignedStudentIds = ids;
+            }
+        }
+
         _context.Users.Remove(student);
         await _context.SaveChangesAsync();
 

@@ -32,6 +32,8 @@ import {
   Calendar,
   CalendarRange,
   Users,
+  UserCheck,
+  Check,
   KeyRound
 } from 'lucide-react';
 
@@ -68,6 +70,40 @@ const getPaperSection = (paper) => {
   const raw = paper?.section;
   if (!raw) return 'Full Papers';
   return PAPER_SECTIONS.find(s => s.toLowerCase() === raw.toLowerCase()) || raw;
+};
+
+const getVisibilityDisplay = (paper, students, t) => {
+  const isSelected = (paper?.visibility || 'ALL').toUpperCase() === 'SELECTED';
+  if (!isSelected) {
+    return {
+      isSelected: false,
+      label: t.visibility.badgeAll,
+      fullNames: [],
+      count: students.length,
+    };
+  }
+  const assignedIds = Array.isArray(paper?.assignedStudentIds) ? paper.assignedStudentIds : [];
+  const matchedStudents = assignedIds
+    .map((id) => students.find((s) => s.id === id))
+    .filter(Boolean);
+  const fullNames = matchedStudents.map((s) => (s.indexNo ? `${s.name} (${s.indexNo})` : s.name));
+  const firstNames = matchedStudents.map((s) => (s.name || '').trim().split(/\s+/)[0] || s.indexNo || 'Student');
+
+  let label;
+  if (firstNames.length > 0) {
+    const shown = firstNames.slice(0, 2).join(', ');
+    const extra = firstNames.length - 2;
+    label = t.visibility.badgeSelectedPreview(shown, extra);
+  } else {
+    label = t.visibility.badgeSelectedCount(assignedIds.length);
+  }
+
+  return {
+    isSelected: true,
+    label,
+    fullNames,
+    count: assignedIds.length,
+  };
 };
 
 const SECTION_STYLES = {
@@ -237,9 +273,30 @@ export default function App() {
   // Modals & UI States
   const [showConfirmStartModal, setShowConfirmStartModal] = useState(false);
   const [showAddPaperModal, setShowAddPaperModal] = useState(false);
+  const [accessPaper, setAccessPaper] = useState(null);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [gradingSubmission, setGradingSubmission] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+
+  const refreshStudents = async () => {
+    if (currentUser?.role !== 'teacher') return;
+    try {
+      const fetchedStudents = await api.getStudents();
+      setStudents(fetchedStudents || []);
+    } catch (err) {
+      console.warn('Failed to refresh students:', err);
+    }
+  };
+
+  const openAddPaperModal = () => {
+    refreshStudents();
+    setShowAddPaperModal(true);
+  };
+
+  const openAccessModal = (paper) => {
+    refreshStudents();
+    setAccessPaper(paper);
+  };
 
   // Anti-Cheat: Tab Switch Alert State
   const [tabSwitchAlert, setTabSwitchAlert] = useState(false);
@@ -356,6 +413,13 @@ export default function App() {
     try {
       await api.deleteStudent(student.id);
       setStudents(prev => prev.filter(s => s.id !== student.id));
+      setPapers(prev =>
+        prev.map(p =>
+          Array.isArray(p.assignedStudentIds) && p.assignedStudentIds.includes(student.id)
+            ? { ...p, assignedStudentIds: p.assignedStudentIds.filter(id => id !== student.id) }
+            : p
+        )
+      );
       showToast(t.toasts.studentDeleted, 'info');
     } catch (err) {
       showToast(translateBackendError(err.message, lang, err.message), 'error');
@@ -519,7 +583,9 @@ export default function App() {
         pdfUrl: newPaperData.pdfUrl,
         pdfFileName: newPaperData.pdfFileName,
         instructions: newPaperData.instructions,
-        totalMarks: Number(newPaperData.totalMarks || 100)
+        totalMarks: Number(newPaperData.totalMarks || 100),
+        visibility: newPaperData.visibility || 'ALL',
+        assignedStudentIds: newPaperData.visibility === 'SELECTED' ? (newPaperData.assignedStudentIds || []) : []
       });
 
       const createdSection = getPaperSection(savedPaper);
@@ -533,6 +599,13 @@ export default function App() {
       showToast(t.toasts.paperCreateFailed(translateBackendError(err.message, lang, err.message)), 'error');
       throw err;
     }
+  };
+
+  const handleUpdatePaperVisibility = async (paperId, visibility, assignedStudentIds) => {
+    const updated = await api.updatePaperVisibility(paperId, visibility, assignedStudentIds);
+    setPapers(prev => prev.map(p => (p.id === updated.id ? updated : p)));
+    setAccessPaper(null);
+    showToast(t.toasts.visibilityUpdated, 'success');
   };
 
   // If not logged in, show clean login & student registration page
@@ -665,7 +738,7 @@ export default function App() {
           <div className="flex items-center space-x-2 shrink-0">
             {currentUser.role === 'teacher' && (
               <button
-                onClick={() => setShowAddPaperModal(true)}
+                onClick={openAddPaperModal}
                 className="hidden lg:inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-[#111827] hover:bg-[#ff6600] text-white font-bold text-xs whitespace-nowrap transition shadow-sm cursor-pointer"
               >
                 <PlusCircle className="w-3.5 h-3.5 shrink-0" />
@@ -755,6 +828,7 @@ export default function App() {
             papers={papers}
             currentUser={currentUser}
             submissions={submissions}
+            students={students}
             selectedSection={selectedSection}
             onSelectSection={setSelectedSection}
             t={t}
@@ -763,22 +837,25 @@ export default function App() {
               setActiveView('assignment');
             }}
             onDeletePaper={handleDeletePaper}
+            onManageAccess={openAccessModal}
             onOpenGrading={(paperId) => {
               setSelectedPaperId(paperId);
               setActiveView('teacher_grading');
             }}
-            onOpenAddPaperModal={() => setShowAddPaperModal(true)}
+            onOpenAddPaperModal={openAddPaperModal}
           />
         ) : activeView === 'assignment' && currentPaper ? (
           <MoodleExamAssignmentView 
             paper={currentPaper}
             currentUser={currentUser}
             submission={userSubmission}
+            students={students}
             activeSession={activeSession && activeSession.paperId === currentPaper.id ? activeSession : null}
             t={t}
             lang={lang}
             onNotify={showToast}
             onRequestStartExam={() => setShowConfirmStartModal(true)}
+            onManageAccess={openAccessModal}
             onSubmitAnswer={handleSubmitAnswer}
             onCancelExam={() => {
               if (confirm(t.confirms.abandonExam)) {
@@ -813,6 +890,7 @@ export default function App() {
             papers={papers}
             currentUser={currentUser}
             submissions={submissions}
+            students={students}
             selectedSection={selectedSection}
             onSelectSection={setSelectedSection}
             t={t}
@@ -821,11 +899,12 @@ export default function App() {
               setActiveView('assignment');
             }}
             onDeletePaper={handleDeletePaper}
+            onManageAccess={openAccessModal}
             onOpenGrading={(paperId) => {
               setSelectedPaperId(paperId);
               setActiveView('teacher_grading');
             }}
-            onOpenAddPaperModal={() => setShowAddPaperModal(true)}
+            onOpenAddPaperModal={openAddPaperModal}
           />
         )}
       </main>
@@ -885,9 +964,24 @@ export default function App() {
         <MoodleCreatePaperModal 
           t={t}
           lang={lang}
+          students={students}
+          onRefreshStudents={refreshStudents}
           defaultSection={selectedSection === 'ALL' ? 'Full Papers' : selectedSection}
           onSave={handleCreatePaper}
           onClose={() => setShowAddPaperModal(false)}
+        />
+      )}
+
+      {/* Manage Paper Student Visibility Modal (Teacher) */}
+      {accessPaper && (
+        <ManagePaperAccessModal
+          paper={accessPaper}
+          students={students}
+          onRefreshStudents={refreshStudents}
+          t={t}
+          lang={lang}
+          onSave={handleUpdatePaperVisibility}
+          onClose={() => setAccessPaper(null)}
         />
       )}
 
@@ -1340,11 +1434,13 @@ function MoodleCoursesView({
   papers,
   currentUser,
   submissions,
+  students = [],
   selectedSection,
   onSelectSection,
   t,
   onSelectPaper,
   onDeletePaper,
+  onManageAccess,
   onOpenGrading,
   onOpenAddPaperModal,
 }) {
@@ -1560,6 +1656,7 @@ function MoodleCoursesView({
                   SECTION_STYLES[secKey]?.badgeClass ||
                   'bg-slate-100 text-slate-700 border-slate-200';
                 const secLabel = t.sections.items[secKey] || secKey;
+                const visInfo = currentUser.role === 'teacher' ? getVisibilityDisplay(paper, students, t) : null;
 
                 return (
                   <div
@@ -1584,6 +1681,27 @@ function MoodleCoursesView({
                           >
                             {secLabel}
                           </span>
+                          {visInfo && (
+                            <span
+                              title={visInfo.fullNames.length > 0 ? visInfo.fullNames.join(', ') : visInfo.label}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onManageAccess?.(paper);
+                              }}
+                              className={`inline-flex items-center space-x-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border transition ${
+                                visInfo.isSelected
+                                  ? 'bg-orange-50 text-[#ff6600] border-orange-200 hover:bg-orange-100'
+                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {visInfo.isSelected ? (
+                                <UserCheck className="w-3 h-3 shrink-0" />
+                              ) : (
+                                <Users className="w-3 h-3 shrink-0" />
+                              )}
+                              <span>{visInfo.label}</span>
+                            </span>
+                          )}
                         </h4>
                         <p className="text-xs text-slate-500 mt-1 line-clamp-1">
                           {paper.instructions}
@@ -1633,6 +1751,17 @@ function MoodleCoursesView({
                       ) : (
                         <div className="flex items-center space-x-2">
                           <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onManageAccess?.(paper);
+                            }}
+                            title={t.courses.manageAccessTitle}
+                            className="inline-flex items-center space-x-1 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-full border border-slate-200 transition cursor-pointer"
+                          >
+                            <UserCheck className="w-3.5 h-3.5 text-[#ff6600]" />
+                            <span>{t.courses.manageAccessBtn}</span>
+                          </button>
+                          <button
                             onClick={() => onOpenGrading(paper.id)}
                             className="text-xs font-bold text-[#ff6600] bg-orange-50 hover:bg-[#ff6600] hover:text-white px-4 py-2 rounded-full border border-orange-200 transition cursor-pointer"
                           >
@@ -1669,11 +1798,13 @@ function MoodleExamAssignmentView({
   paper, 
   currentUser, 
   submission, 
+  students = [],
   activeSession, 
   t,
   lang,
   onNotify,
   onRequestStartExam, 
+  onManageAccess,
   onSubmitAnswer, 
   onCancelExam,
   onViewAllSubmissions, 
@@ -1935,33 +2066,64 @@ function MoodleExamAssignmentView({
         {/* CASE 1: TEACHER VIEW -> Shows Grading Summary Block           */}
         {/* ------------------------------------------------------------- */}
         {currentUser.role === 'teacher' ? (
-          <div className="pt-4 border-t border-slate-100 space-y-4">
-            <h3 className="font-black text-base text-slate-900 tracking-tight">{t.assignment.gradingSummaryTitle}</h3>
-            
-            <div className="border border-slate-100 rounded-2xl overflow-hidden text-xs">
-              <div className="grid grid-cols-2 p-3.5 bg-slate-50/80 border-b border-slate-100">
-                <span className="font-bold text-slate-500">{t.assignment.participantsLabel}</span>
-                <span className="font-bold text-slate-900">{t.assignment.participantsValue}</span>
-              </div>
-              <div className="grid grid-cols-2 p-3.5 bg-white border-b border-slate-100">
-                <span className="font-bold text-slate-500">{t.assignment.submittedLabel}</span>
-                <span className="font-bold text-emerald-600 font-mono">{t.assignment.submittedValue}</span>
-              </div>
-              <div className="grid grid-cols-2 p-3.5 bg-slate-50/80">
-                <span className="font-bold text-slate-500">{t.assignment.questionPaperPdfLabel}</span>
-                <span className="font-bold text-[#ff6600] font-mono">{paper.pdfFileName}</span>
-              </div>
-            </div>
+          (() => {
+            const visInfo = getVisibilityDisplay(paper, students, t);
+            return (
+              <div className="pt-4 border-t border-slate-100 space-y-4">
+                <h3 className="font-black text-base text-slate-900 tracking-tight">{t.assignment.gradingSummaryTitle}</h3>
+                
+                <div className="border border-slate-100 rounded-2xl overflow-hidden text-xs">
+                  <div className="grid grid-cols-2 p-3.5 bg-slate-50/80 border-b border-slate-100 items-start gap-2">
+                    <span className="font-bold text-slate-500">{t.visibility.assignedLabel}</span>
+                    <div className="space-y-1.5">
+                      <span className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                        visInfo.isSelected
+                          ? 'bg-orange-50 text-[#ff6600] border-orange-200'
+                          : 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}>
+                        {visInfo.isSelected ? <UserCheck className="w-3 h-3" /> : <Users className="w-3 h-3" />}
+                        <span>{visInfo.isSelected ? t.visibility.badgeSelectedCount(visInfo.count) : t.visibility.badgeAll}</span>
+                      </span>
+                      {visInfo.isSelected && visInfo.fullNames.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {visInfo.fullNames.map((n, idx) => (
+                            <span key={idx} className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-700">
+                              {n}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 p-3.5 bg-white border-b border-slate-100">
+                    <span className="font-bold text-slate-500">{t.assignment.submittedLabel}</span>
+                    <span className="font-bold text-emerald-600 font-mono">{t.assignment.submittedValue}</span>
+                  </div>
+                  <div className="grid grid-cols-2 p-3.5 bg-slate-50/80">
+                    <span className="font-bold text-slate-500">{t.assignment.questionPaperPdfLabel}</span>
+                    <span className="font-bold text-[#ff6600] font-mono">{paper.pdfFileName}</span>
+                  </div>
+                </div>
 
-            <div className="flex items-center space-x-3 pt-2">
-              <button
-                onClick={onViewAllSubmissions}
-                className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs transition shadow-md shadow-orange-500/20 cursor-pointer"
-              >
-                {t.assignment.viewAllSubmissionsBtn}
-              </button>
-            </div>
-          </div>
+                <div className="flex items-center flex-wrap gap-2.5 pt-2">
+                  <button
+                    onClick={onViewAllSubmissions}
+                    className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs transition shadow-md shadow-orange-500/20 cursor-pointer"
+                  >
+                    {t.assignment.viewAllSubmissionsBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onManageAccess?.(paper)}
+                    className="inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 transition cursor-pointer"
+                  >
+                    <UserCheck className="w-3.5 h-3.5 text-[#ff6600]" />
+                    <span>{t.visibility.editAccessBtn}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()
         ) : (
           /* ------------------------------------------------------------- */
           /* CASE 2: STUDENT VIEW                                          */
@@ -2518,9 +2680,217 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
 }
 
 // ---------------------------------------------------------------------------------
-// 5. CREATE PAPER MODAL (Teacher Uploads Question Paper PDF)
+// REUSABLE STUDENT VISIBILITY SELECTOR (All Students vs Selected Students Only)
 // ---------------------------------------------------------------------------------
-function MoodleCreatePaperModal({ t, lang, defaultSection = 'Full Papers', onSave, onClose }) {
+function PaperVisibilitySelector({
+  visibility,
+  onChangeVisibility,
+  selectedStudentIds,
+  onChangeSelectedStudentIds,
+  students = [],
+  onRefreshStudents,
+  t,
+}) {
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredStudents = students.filter((st) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (st.name || '').toLowerCase().includes(q) ||
+      (st.indexNo || '').toLowerCase().includes(q) ||
+      (st.email || '').toLowerCase().includes(q) ||
+      (st.phoneNumber || '').toLowerCase().includes(q)
+    );
+  });
+
+  const toggleStudent = (studentId) => {
+    if (selectedStudentIds.includes(studentId)) {
+      onChangeSelectedStudentIds(selectedStudentIds.filter((id) => id !== studentId));
+    } else {
+      onChangeSelectedStudentIds([...selectedStudentIds, studentId]);
+    }
+  };
+
+  const handleSelectAllFiltered = () => {
+    const merged = new Set(selectedStudentIds);
+    filteredStudents.forEach((st) => merged.add(st.id));
+    onChangeSelectedStudentIds(Array.from(merged));
+  };
+
+  const handleClearAll = () => {
+    onChangeSelectedStudentIds([]);
+  };
+
+  return (
+    <div className="p-3.5 bg-slate-50/80 border border-slate-200/80 rounded-2xl space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-slate-900 font-bold flex items-center space-x-1.5">
+          <UserCheck className="w-4 h-4 text-[#ff6600]" />
+          <span>{t.visibility.sectionLabel}</span>
+        </label>
+        {onRefreshStudents && (
+          <button
+            type="button"
+            onClick={onRefreshStudents}
+            className="p-1.5 rounded-full hover:bg-slate-200/70 text-slate-500 hover:text-[#ff6600] transition cursor-pointer"
+            title="Refresh student list"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Mode Radio Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => onChangeVisibility('ALL')}
+          className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start space-x-2.5 ${
+            visibility === 'ALL'
+              ? 'bg-white border-[#ff6600] ring-2 ring-[#ff6600]/15 shadow-xs'
+              : 'bg-white/70 border-slate-200 hover:border-slate-300'
+          }`}
+        >
+          <span className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+            visibility === 'ALL' ? 'border-[#ff6600] bg-[#ff6600]' : 'border-slate-300'
+          }`}>
+            {visibility === 'ALL' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+          </span>
+          <div className="min-w-0">
+            <div className="font-bold text-slate-900 leading-tight">{t.visibility.allStudents}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{t.visibility.allStudentsDesc}</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeVisibility('SELECTED')}
+          className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start space-x-2.5 ${
+            visibility === 'SELECTED'
+              ? 'bg-white border-[#ff6600] ring-2 ring-[#ff6600]/15 shadow-xs'
+              : 'bg-white/70 border-slate-200 hover:border-slate-300'
+          }`}
+        >
+          <span className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+            visibility === 'SELECTED' ? 'border-[#ff6600] bg-[#ff6600]' : 'border-slate-300'
+          }`}>
+            {visibility === 'SELECTED' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+          </span>
+          <div className="min-w-0">
+            <div className="font-bold text-slate-900 leading-tight">{t.visibility.selectedStudents}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{t.visibility.selectedStudentsDesc}</div>
+          </div>
+        </button>
+      </div>
+
+      {/* Student Checklist (only when SELECTED) */}
+      {visibility === 'SELECTED' && (
+        <div className="space-y-2.5 pt-1">
+          {students.length === 0 ? (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-medium">
+              {t.visibility.noStudentsRegistered}
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="relative flex-1 min-w-[160px]">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    placeholder={t.visibility.searchPlaceholder}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#ff6600] text-xs text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="flex items-center space-x-1.5 shrink-0">
+                  <span className="text-[11px] font-black font-mono px-2.5 py-1 rounded-full bg-orange-50 text-[#ff6600] border border-orange-200">
+                    {t.visibility.selectedCount(selectedStudentIds.length)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSelectAllFiltered}
+                    className="text-[11px] font-bold text-slate-700 hover:text-[#ff6600] px-2 py-1 rounded-lg hover:bg-orange-50 transition cursor-pointer"
+                  >
+                    {t.visibility.selectAll}
+                  </button>
+                  {selectedStudentIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearAll}
+                      className="text-[11px] font-bold text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition cursor-pointer"
+                    >
+                      {t.visibility.clearAll}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+                {filteredStudents.length === 0 ? (
+                  <div className="p-4 text-center text-[11px] text-slate-400">
+                    {t.visibility.noMatchingStudents}
+                  </div>
+                ) : (
+                  filteredStudents.map((st) => {
+                    const checked = selectedStudentIds.includes(st.id);
+                    return (
+                      <label
+                        key={st.id}
+                        className={`flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer transition ${
+                          checked ? 'bg-orange-50/70' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center space-x-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleStudent(st.id)}
+                            className="sr-only"
+                          />
+                          <span className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition ${
+                            checked
+                              ? 'bg-[#ff6600] border-[#ff6600] text-white'
+                              : 'bg-white border-slate-300'
+                          }`}>
+                            {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 truncate">{st.name}</div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {st.phoneNumber || st.email}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                          {st.indexNo || '-'}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------
+// 5. CREATE PAPER MODAL (Teacher Uploads Question Paper PDF + Student Visibility)
+// ---------------------------------------------------------------------------------
+function MoodleCreatePaperModal({
+  t,
+  lang,
+  students = [],
+  onRefreshStudents,
+  defaultSection = 'Full Papers',
+  onSave,
+  onClose,
+}) {
   const [title, setTitle] = useState('');
   const [section, setSection] = useState(
     PAPER_SECTIONS.includes(defaultSection) ? defaultSection : 'Full Papers'
@@ -2530,6 +2900,8 @@ function MoodleCreatePaperModal({ t, lang, defaultSection = 'Full Papers', onSav
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState('15');
   const [dueDateInput, setDueDateInput] = useState(getDefaultDueDateInput);
   const [instructions, setInstructions] = useState(t.createPaperModal.defaultInstructions);
+  const [visibility, setVisibility] = useState('ALL');
+  const [assignedStudentIds, setAssignedStudentIds] = useState([]);
   const [pdfFile, setPdfFile] = useState(null);
   const [formError, setFormError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -2560,6 +2932,11 @@ function MoodleCreatePaperModal({ t, lang, defaultSection = 'Full Papers', onSav
       return;
     }
 
+    if (visibility === 'SELECTED' && assignedStudentIds.length === 0) {
+      setFormError(t.visibility.selectAtLeastOneError);
+      return;
+    }
+
     setIsSaving(true);
     try {
       const uploadRes = await api.uploadFile(pdfFile.rawFile, 'papers');
@@ -2572,7 +2949,9 @@ function MoodleCreatePaperModal({ t, lang, defaultSection = 'Full Papers', onSav
         dueDate: formatDueDateDisplay(dueDateInput),
         instructions,
         pdfUrl: uploadRes.fileUrl,
-        pdfFileName: uploadRes.fileName || pdfFile.name
+        pdfFileName: uploadRes.fileName || pdfFile.name,
+        visibility,
+        assignedStudentIds: visibility === 'SELECTED' ? assignedStudentIds : []
       });
     } catch (err) {
       setFormError(translateBackendError(err.message, lang, err.message));
@@ -2697,6 +3076,22 @@ function MoodleCreatePaperModal({ t, lang, defaultSection = 'Full Papers', onSav
             </label>
           </div>
 
+          <PaperVisibilitySelector
+            visibility={visibility}
+            onChangeVisibility={(val) => {
+              setFormError(null);
+              setVisibility(val);
+            }}
+            selectedStudentIds={assignedStudentIds}
+            onChangeSelectedStudentIds={(ids) => {
+              setFormError(null);
+              setAssignedStudentIds(ids);
+            }}
+            students={students}
+            onRefreshStudents={onRefreshStudents}
+            t={t}
+          />
+
           <div>
             <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.instructionsLabel}</label>
             <textarea
@@ -2728,6 +3123,108 @@ function MoodleCreatePaperModal({ t, lang, defaultSection = 'Full Papers', onSav
                 </>
               ) : (
                 <span>{t.createPaperModal.saveAndPublish}</span>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------
+// 5B. MANAGE PAPER STUDENT ACCESS MODAL (Edit visibility of existing papers)
+// ---------------------------------------------------------------------------------
+function ManagePaperAccessModal({ paper, students = [], onRefreshStudents, t, lang, onSave, onClose }) {
+  const [visibility, setVisibility] = useState(
+    (paper?.visibility || 'ALL').toUpperCase() === 'SELECTED' ? 'SELECTED' : 'ALL'
+  );
+  const [selectedStudentIds, setSelectedStudentIds] = useState(
+    Array.isArray(paper?.assignedStudentIds) ? [...paper.assignedStudentIds] : []
+  );
+  const [formError, setFormError] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setFormError(null);
+    if (visibility === 'SELECTED' && selectedStudentIds.length === 0) {
+      setFormError(t.visibility.selectAtLeastOneError);
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await onSave(paper.id, visibility, visibility === 'SELECTED' ? selectedStudentIds : []);
+    } catch (err) {
+      setFormError(translateBackendError(err.message, lang, err.message));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+      <div className="bg-white rounded-3xl border border-slate-100 max-w-lg w-full p-6 md:p-7 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+          <div className="min-w-0 pr-3">
+            <h3 className="text-base font-black text-slate-900 tracking-tight">{t.visibility.modalHeading}</h3>
+            <p className="text-xs text-slate-500 mt-0.5 truncate">
+              <span className="font-mono font-bold text-[#ff6600]">{paper.code}</span> &bull; {paper.title}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center transition cursor-pointer shrink-0"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          {formError && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-semibold">
+              {formError}
+            </div>
+          )}
+
+          <PaperVisibilitySelector
+            visibility={visibility}
+            onChangeVisibility={(val) => {
+              setFormError(null);
+              setVisibility(val);
+            }}
+            selectedStudentIds={selectedStudentIds}
+            onChangeSelectedStudentIds={(ids) => {
+              setFormError(null);
+              setSelectedStudentIds(ids);
+            }}
+            students={students}
+            onRefreshStudents={onRefreshStudents}
+            t={t}
+          />
+
+          <div className="flex justify-end space-x-2.5 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] disabled:opacity-60 text-white font-bold text-xs shadow-md shadow-orange-500/25 transition cursor-pointer flex items-center space-x-2"
+            >
+              {isSaving ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>{t.visibility.saving}</span>
+                </>
+              ) : (
+                <span>{t.visibility.saveAccess}</span>
               )}
             </button>
           </div>

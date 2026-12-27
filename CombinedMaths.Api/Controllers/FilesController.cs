@@ -44,18 +44,28 @@ public class FilesController : ControllerBase
             return BadRequest(new { message = "No file was uploaded." });
         }
 
-        // Allowed extensions
-        var allowedExts = new[] { ".pdf", ".png", ".jpg", ".jpeg", ".webp" };
+        // Allowed extensions (submissions also support Word documents .doc/.docx)
+        var isPaperUpload = string.Equals(folder, "papers", StringComparison.OrdinalIgnoreCase);
+        var allowedExts = isPaperUpload
+            ? new[] { ".pdf" }
+            : new[] { ".pdf", ".doc", ".docx", ".png", ".jpg", ".jpeg", ".webp" };
         var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
 
         if (!allowedExts.Contains(ext))
         {
-            return BadRequest(new { message = "Only PDF, PNG, JPG, and WEBP files are supported." });
+            return BadRequest(new
+            {
+                message = isPaperUpload
+                    ? "Only PDF files are supported for question papers."
+                    : "Only PDF, DOC, DOCX, PNG, JPG, and WEBP files are supported."
+            });
         }
 
         var contentType = ext switch
         {
             ".pdf" => "application/pdf",
+            ".doc" => "application/msword",
+            ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
             ".webp" => "image/webp",

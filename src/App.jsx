@@ -72,6 +72,34 @@ const getPaperSection = (paper) => {
   return PAPER_SECTIONS.find(s => s.toLowerCase() === raw.toLowerCase()) || raw;
 };
 
+const isSubmissionLinkPaper = (paper) =>
+  (paper?.paperMode || 'TIMED_EXAM').toUpperCase() === 'SUBMISSION_LINK';
+
+const isDeadlinePassed = (paper, nowMs = Date.now()) => {
+  if (!paper?.dueDateUtc) return false;
+  const ts = new Date(paper.dueDateUtc).getTime();
+  return !Number.isNaN(ts) && nowMs > ts;
+};
+
+const toDatetimeLocalInput = (isoUtc) => {
+  if (!isoUtc) return getDefaultDueDateInput();
+  const d = new Date(isoUtc);
+  if (Number.isNaN(d.getTime())) return getDefaultDueDateInput();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const formatDeadlineCountdown = (dueDateUtc, nowMs, t) => {
+  if (!dueDateUtc) return null;
+  const diffMs = new Date(dueDateUtc).getTime() - nowMs;
+  if (Number.isNaN(diffMs) || diffMs <= 0) return null;
+  const totalMins = Math.max(1, Math.ceil(diffMs / 60000));
+  const days = Math.floor(totalMins / (60 * 24));
+  const hours = Math.floor((totalMins % (60 * 24)) / 60);
+  const mins = totalMins % 60;
+  return t.submissionLink.timeLeftText(days, hours, mins);
+};
+
 const getVisibilityDisplay = (paper, students, t) => {
   const isSelected = (paper?.visibility || 'ALL').toUpperCase() === 'SELECTED';
   if (!isSelected) {
@@ -273,6 +301,7 @@ export default function App() {
   // Modals & UI States
   const [showConfirmStartModal, setShowConfirmStartModal] = useState(false);
   const [showAddPaperModal, setShowAddPaperModal] = useState(false);
+  const [addModalInitialMode, setAddModalInitialMode] = useState('TIMED_EXAM');
   const [accessPaper, setAccessPaper] = useState(null);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [gradingSubmission, setGradingSubmission] = useState(null);
@@ -288,7 +317,8 @@ export default function App() {
     }
   };
 
-  const openAddPaperModal = () => {
+  const openAddPaperModal = (mode = 'TIMED_EXAM') => {
+    setAddModalInitialMode(mode === 'SUBMISSION_LINK' ? 'SUBMISSION_LINK' : 'TIMED_EXAM');
     refreshStudents();
     setShowAddPaperModal(true);
   };
@@ -353,9 +383,13 @@ export default function App() {
     };
   }, [currentUser?.token, currentUser?.role, lang]);
 
-  // Restore active exam session from server when student opens a paper
+  // Restore active exam session from server when student opens a timed paper
   useEffect(() => {
     if (!currentUser?.token || currentUser.role !== 'student' || activeView !== 'assignment' || !selectedPaperId) {
+      return;
+    }
+    const openedPaper = papers.find((p) => p.id === selectedPaperId);
+    if (openedPaper && isSubmissionLinkPaper(openedPaper)) {
       return;
     }
     if (activeSession && activeSession.paperId === selectedPaperId && activeSession.backendSessionId) {
@@ -381,7 +415,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [currentUser?.token, currentUser?.role, currentUser?.indexNo, activeView, selectedPaperId, activeSession]);
+  }, [currentUser?.token, currentUser?.role, currentUser?.indexNo, activeView, selectedPaperId, activeSession, papers]);
 
   const handleDeletePaper = async (paperId) => {
     if (!window.confirm(t.confirms.deletePaper)) {
@@ -529,12 +563,14 @@ export default function App() {
     }
   };
 
-  // Submit Answer Script (Strict server-backed submission — never fakes success if upload/API fails)
+  // Submit Answer Script (supports both Timed Exam Papers and Open Submission Links)
   const handleSubmitAnswer = async (payload) => {
-    if (!activeSession) return;
+    const isSubLink = Boolean(payload?.isSubmissionLink);
+    if (!isSubLink && !activeSession) return;
 
+    const targetPaperId = isSubLink ? payload.paperId : activeSession.paperId;
     const subPayload = {
-      paperId: activeSession.paperId,
+      paperId: targetPaperId,
       studentIndex: currentUser.indexNo,
       studentName: currentUser.name,
       studentEmail: currentUser.email,
@@ -542,19 +578,27 @@ export default function App() {
       filePath: payload.filePath,
       fileSizeMb: payload.fileSizeMb,
       filesCount: payload.filesCount,
-      tabSwitches: activeSession.tabSwitches || 0
+      tabSwitches: isSubLink ? 0 : (activeSession.tabSwitches || 0)
     };
 
     try {
       const savedSub = await api.submitAnswer(subPayload);
 
-      if (userSubmission) {
-        setSubmissions(prev => prev.map(s => s.id === (savedSub.id || userSubmission.id) ? savedSub : s));
-      } else {
-        setSubmissions(prev => [savedSub, ...prev.filter(s => s.id !== savedSub.id)]);
-      }
+      setSubmissions(prev => {
+        const exists = prev.some(s => s.id === savedSub.id || (s.paperId === targetPaperId && s.studentIndex === currentUser.indexNo));
+        if (exists) {
+          return prev.map(s =>
+            s.id === savedSub.id || (s.paperId === targetPaperId && s.studentIndex === currentUser.indexNo)
+              ? savedSub
+              : s
+          );
+        }
+        return [savedSub, ...prev];
+      });
 
-      setActiveSession(null);
+      if (!isSubLink) {
+        setActiveSession(null);
+      }
 
       if (savedSub.status === 'ON_TIME') {
         showToast(t.toasts.submittedOnTime, 'success');
@@ -569,19 +613,22 @@ export default function App() {
     }
   };
 
-  // Teacher Adds New Paper (Strict server-backed publish — never falls back to dummy.pdf)
+  // Teacher Adds New Paper or Opens a Submission Link
   const handleCreatePaper = async (newPaperData) => {
-    const targetSection = newPaperData.section || 'Full Papers';
+    const isSubLink = newPaperData.paperMode === 'SUBMISSION_LINK';
+    const targetSection = newPaperData.section || (isSubLink ? 'Home Work Assignment' : 'Full Papers');
     try {
       const savedPaper = await api.createPaper({
         title: newPaperData.title,
         subject: newPaperData.subject,
         section: targetSection,
-        durationMinutes: Number(newPaperData.durationMinutes),
-        gracePeriodMinutes: Number(newPaperData.gracePeriodMinutes || 15),
+        paperMode: isSubLink ? 'SUBMISSION_LINK' : 'TIMED_EXAM',
+        durationMinutes: isSubLink ? 0 : Number(newPaperData.durationMinutes),
+        gracePeriodMinutes: isSubLink ? 0 : Number(newPaperData.gracePeriodMinutes || 15),
         dueDate: newPaperData.dueDate,
-        pdfUrl: newPaperData.pdfUrl,
-        pdfFileName: newPaperData.pdfFileName,
+        dueDateUtc: newPaperData.dueDateUtc || null,
+        pdfUrl: isSubLink ? '' : newPaperData.pdfUrl,
+        pdfFileName: isSubLink ? '' : newPaperData.pdfFileName,
         instructions: newPaperData.instructions,
         totalMarks: Number(newPaperData.totalMarks || 100),
         visibility: newPaperData.visibility || 'ALL',
@@ -594,15 +641,15 @@ export default function App() {
         setSelectedSection(createdSection);
       }
       setShowAddPaperModal(false);
-      showToast(t.toasts.paperCreated, 'success');
+      showToast(isSubLink ? t.toasts.submissionLinkCreated : t.toasts.paperCreated, 'success');
     } catch (err) {
       showToast(t.toasts.paperCreateFailed(translateBackendError(err.message, lang, err.message)), 'error');
       throw err;
     }
   };
 
-  const handleUpdatePaperVisibility = async (paperId, visibility, assignedStudentIds) => {
-    const updated = await api.updatePaperVisibility(paperId, visibility, assignedStudentIds);
+  const handleUpdatePaperVisibility = async (paperId, visibility, assignedStudentIds, dueDate = null, dueDateUtc = null) => {
+    const updated = await api.updatePaperVisibility(paperId, visibility, assignedStudentIds, dueDate, dueDateUtc);
     setPapers(prev => prev.map(p => (p.id === updated.id ? updated : p)));
     setAccessPaper(null);
     showToast(t.toasts.visibilityUpdated, 'success');
@@ -737,13 +784,22 @@ export default function App() {
           {/* Right Controls */}
           <div className="flex items-center space-x-2 shrink-0">
             {currentUser.role === 'teacher' && (
-              <button
-                onClick={openAddPaperModal}
-                className="hidden lg:inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-[#111827] hover:bg-[#ff6600] text-white font-bold text-xs whitespace-nowrap transition shadow-sm cursor-pointer"
-              >
-                <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.nav.addModelPaper}</span>
-              </button>
+              <div className="hidden lg:inline-flex items-center space-x-1.5">
+                <button
+                  onClick={() => openAddPaperModal('SUBMISSION_LINK')}
+                  className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs whitespace-nowrap transition shadow-sm cursor-pointer"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.nav.openSubmissionLink}</span>
+                </button>
+                <button
+                  onClick={() => openAddPaperModal('TIMED_EXAM')}
+                  className="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-[#111827] hover:bg-[#ff6600] text-white font-bold text-xs whitespace-nowrap transition shadow-sm cursor-pointer"
+                >
+                  <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.nav.addModelPaper}</span>
+                </button>
+              </div>
             )}
 
             {/* Language Switcher */}
@@ -959,14 +1015,19 @@ export default function App() {
         </div>
       )}
 
-      {/* Add Paper Modal (Teacher) */}
+      {/* Add Paper / Submission Link Modal (Teacher) */}
       {showAddPaperModal && (
         <MoodleCreatePaperModal 
           t={t}
           lang={lang}
           students={students}
           onRefreshStudents={refreshStudents}
-          defaultSection={selectedSection === 'ALL' ? 'Full Papers' : selectedSection}
+          initialMode={addModalInitialMode}
+          defaultSection={
+            selectedSection === 'ALL'
+              ? (addModalInitialMode === 'SUBMISSION_LINK' ? 'Home Work Assignment' : 'Full Papers')
+              : selectedSection
+          }
           onSave={handleCreatePaper}
           onClose={() => setShowAddPaperModal(false)}
         />
@@ -1495,13 +1556,22 @@ function MoodleCoursesView({
           </div>
 
           {currentUser.role === 'teacher' && (
-            <button
-              onClick={onOpenAddPaperModal}
-              className="flex items-center justify-center space-x-2 px-5 py-2.5 rounded-full bg-white hover:bg-orange-50 text-[#ff6600] font-black text-xs sm:text-sm transition shrink-0 shadow-md cursor-pointer"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>{t.courses.addExamPaperBtn}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => onOpenAddPaperModal('SUBMISSION_LINK')}
+                className="flex items-center justify-center space-x-2 px-4 py-2.5 rounded-full bg-[#111827] hover:bg-slate-800 text-white font-black text-xs sm:text-sm transition shrink-0 shadow-md cursor-pointer"
+              >
+                <UploadCloud className="w-4 h-4" />
+                <span>{t.courses.openSubmissionLinkBtn}</span>
+              </button>
+              <button
+                onClick={() => onOpenAddPaperModal('TIMED_EXAM')}
+                className="flex items-center justify-center space-x-2 px-5 py-2.5 rounded-full bg-white hover:bg-orange-50 text-[#ff6600] font-black text-xs sm:text-sm transition shrink-0 shadow-md cursor-pointer"
+              >
+                <PlusCircle className="w-4 h-4" />
+                <span>{t.courses.addExamPaperBtn}</span>
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -1636,13 +1706,22 @@ function MoodleCoursesView({
                 </p>
               </div>
               {currentUser.role === 'teacher' && (
-                <button
-                  onClick={onOpenAddPaperModal}
-                  className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs transition shadow-md shadow-orange-500/25 mt-2 cursor-pointer"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>{t.courses.addModelPaperBtn}</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 mt-2">
+                  <button
+                    onClick={() => onOpenAddPaperModal('SUBMISSION_LINK')}
+                    className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs transition shadow-md shadow-teal-500/20 cursor-pointer"
+                  >
+                    <UploadCloud className="w-4 h-4" />
+                    <span>{t.courses.openSubmissionLinkBtn}</span>
+                  </button>
+                  <button
+                    onClick={() => onOpenAddPaperModal('TIMED_EXAM')}
+                    className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs transition shadow-md shadow-orange-500/25 cursor-pointer"
+                  >
+                    <PlusCircle className="w-4 h-4" />
+                    <span>{t.courses.addModelPaperBtn}</span>
+                  </button>
+                </div>
               )}
             </div>
           ) : (
@@ -1657,6 +1736,8 @@ function MoodleCoursesView({
                   'bg-slate-100 text-slate-700 border-slate-200';
                 const secLabel = t.sections.items[secKey] || secKey;
                 const visInfo = currentUser.role === 'teacher' ? getVisibilityDisplay(paper, students, t) : null;
+                const isSubLink = isSubmissionLinkPaper(paper);
+                const linkClosed = isSubLink && isDeadlinePassed(paper);
 
                 return (
                   <div
@@ -1667,8 +1748,12 @@ function MoodleCoursesView({
                       className="flex items-start space-x-3.5 cursor-pointer flex-1 min-w-0"
                       onClick={() => onSelectPaper(paper.id)}
                     >
-                      <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/80 flex items-center justify-center shrink-0 text-[#ff6600] mt-0.5 group-hover:bg-[#ff6600] group-hover:text-white group-hover:scale-105 transition-all">
-                        <FileText className="w-5 h-5" />
+                      <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-all ${
+                        isSubLink
+                          ? 'bg-teal-50 border-teal-200/80 text-teal-600 group-hover:bg-teal-600 group-hover:text-white'
+                          : 'bg-orange-50 border-orange-200/80 text-[#ff6600] group-hover:bg-[#ff6600] group-hover:text-white'
+                      }`}>
+                        {isSubLink ? <UploadCloud className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
                       </div>
                       <div className="min-w-0">
                         <h4 className="font-extrabold text-sm sm:text-base text-slate-900 group-hover:text-[#ff6600] transition-colors flex items-center gap-2 flex-wrap">
@@ -1676,6 +1761,12 @@ function MoodleCoursesView({
                           <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
                             {paper.code}
                           </span>
+                          {isSubLink && (
+                            <span className="inline-flex items-center space-x-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                              <UploadCloud className="w-3 h-3 shrink-0" />
+                              <span>{t.courses.submissionLinkBadge}</span>
+                            </span>
+                          )}
                           <span
                             className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${secBadgeStyle}`}
                           >
@@ -1707,23 +1798,32 @@ function MoodleCoursesView({
                           {paper.instructions}
                         </p>
                         <div className="flex items-center space-x-3 text-[11px] text-slate-500 mt-2 flex-wrap gap-y-1">
+                          {!isSubLink && (
+                            <>
+                              <span>
+                                {t.courses.durationLabel}{' '}
+                                <b className="text-slate-900 font-mono">
+                                  {t.common.minsUnit(paper.durationMinutes)}
+                                </b>
+                              </span>
+                              <span className="text-slate-300">&bull;</span>
+                              <span>
+                                {t.courses.graceLabel}{' '}
+                                <b className="text-slate-900 font-mono">
+                                  +{t.common.minsUnit(paper.gracePeriodMinutes)}
+                                </b>
+                              </span>
+                              <span className="text-slate-300">&bull;</span>
+                            </>
+                          )}
                           <span>
-                            {t.courses.durationLabel}{' '}
-                            <b className="text-slate-900 font-mono">
-                              {t.common.minsUnit(paper.durationMinutes)}
-                            </b>
+                            {t.courses.dueLabel} <b className={linkClosed ? 'text-red-600' : 'text-slate-800'}>{paper.dueDate}</b>
                           </span>
-                          <span className="text-slate-300">&bull;</span>
-                          <span>
-                            {t.courses.graceLabel}{' '}
-                            <b className="text-slate-900 font-mono">
-                              +{t.common.minsUnit(paper.gracePeriodMinutes)}
-                            </b>
-                          </span>
-                          <span className="text-slate-300">&bull;</span>
-                          <span>
-                            {t.courses.dueLabel} <b className="text-slate-800">{paper.dueDate}</b>
-                          </span>
+                          {linkClosed && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                              {t.courses.deadlineClosedBadge}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1738,6 +1838,19 @@ function MoodleCoursesView({
                             {studentSub.marks !== null
                               ? t.courses.gradedBadge(studentSub.marks, paper.totalMarks)
                               : t.courses.submittedBadge}
+                          </button>
+                        ) : isSubLink ? (
+                          <button
+                            onClick={() => onSelectPaper(paper.id)}
+                            className={`text-xs font-bold px-4 py-2 rounded-full transition flex items-center space-x-1.5 cursor-pointer ${
+                              linkClosed
+                                ? 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100'
+                                : 'bg-teal-600 hover:bg-teal-700 text-white shadow-md shadow-teal-500/20'
+                            }`}
+                          >
+                            <UploadCloud className="w-3.5 h-3.5" />
+                            <span>{linkClosed ? t.courses.deadlineClosedBadge : t.courses.uploadAnswersBtn}</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
                           </button>
                         ) : (
                           <button
@@ -1810,18 +1923,30 @@ function MoodleExamAssignmentView({
   onViewAllSubmissions, 
   onBack 
 }) {
-  // Live Timer States
+  const isSubLink = isSubmissionLinkPaper(paper);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const deadlinePassed = isSubLink && isDeadlinePassed(paper, nowMs);
+  const deadlineCountdownText = isSubLink ? formatDeadlineCountdown(paper.dueDateUtc, nowMs, t) : null;
+
+  // Live Timer States (for Timed Exam Papers)
   const [writingSecondsLeft, setWritingSecondsLeft] = useState(0);
   const [hardSecondsLeft, setHardSecondsLeft] = useState(0);
   const [isWritingOver, setIsWritingOver] = useState(false);
   const [isHardExpired, setIsHardExpired] = useState(false);
 
-  // File Upload state (Single PDF vs Multi Photos)
+  // File Upload state (Single PDF/Doc vs Multi Photos)
   const [uploadMode, setUploadMode] = useState('PDF');
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedImages, setSelectedImages] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadProgressText, setUploadProgressText] = useState('');
+
+  // Keep deadline countdown fresh for Submission Links
+  useEffect(() => {
+    if (!isSubLink) return;
+    const interval = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(interval);
+  }, [isSubLink, paper.dueDateUtc]);
 
   // Countdown Interval
   useEffect(() => {
@@ -1907,6 +2032,8 @@ function MoodleExamAssignmentView({
         }
         const uploadRes = await api.uploadFile(selectedFile.rawFile, 'submissions');
         await onSubmitAnswer({
+          paperId: paper.id,
+          isSubmissionLink: isSubLink,
           fileName: uploadRes.fileName || selectedFile.name,
           filePath: uploadRes.fileUrl,
           fileSizeMb: uploadRes.fileSizeMb || selectedFile.size,
@@ -1930,6 +2057,8 @@ function MoodleExamAssignmentView({
         const totalMb = selectedImages.reduce((sum, img) => sum + parseFloat(img.sizeMb), 0).toFixed(2);
         const galleryUrl = `/api/files/gallery?ids=${uploadedIds.map(encodeURIComponent).join(',')}`;
         await onSubmitAnswer({
+          paperId: paper.id,
+          isSubmissionLink: isSubLink,
           fileName: `Answer_Sheets (${selectedImages.length} Pages)`,
           filePath: galleryUrl,
           fileSizeMb: `${totalMb} MB`,
@@ -1967,12 +2096,23 @@ function MoodleExamAssignmentView({
 
       {/* Header */}
       <div className="flex items-center space-x-3 pt-1">
-        <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/80 flex items-center justify-center text-[#ff6600] shrink-0">
-          <FileText className="w-5 h-5" />
+        <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
+          isSubLink
+            ? 'bg-teal-50 border-teal-200/80 text-teal-600'
+            : 'bg-orange-50 border-orange-200/80 text-[#ff6600]'
+        }`}>
+          {isSubLink ? <UploadCloud className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
         </div>
-        <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">
-          {paper.title}
-        </h1>
+        <div className="min-w-0">
+          {isSubLink && (
+            <span className="inline-flex items-center space-x-1 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 mb-1">
+              <span>{t.courses.submissionLinkBadge}</span>
+            </span>
+          )}
+          <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">
+            {paper.title}
+          </h1>
+        </div>
       </div>
 
       {/* ACTIVE EXAM RUNNING: Sticky Countdown Header */}
@@ -2051,10 +2191,12 @@ function MoodleExamAssignmentView({
             </span>
           </div>
           <div><b className="text-slate-700">{t.assignment.openedLabel}</b> <span className="text-slate-900 font-medium">{paper.openedDate}</span></div>
-          <div><b className="text-slate-700">{t.assignment.dueLabel}</b> <span className="text-slate-900 font-medium">{paper.dueDate}</span></div>
-          <div className="text-[#ff6600]">
-            <b>{t.assignment.strictTimeLabel}</b> <span className="font-mono font-bold text-slate-900">{t.assignment.strictTimeValue(paper.durationMinutes, paper.gracePeriodMinutes)}</span>
-          </div>
+          <div><b className="text-slate-700">{t.assignment.dueLabel}</b> <span className={`font-medium ${deadlinePassed ? 'text-red-600 font-bold' : 'text-slate-900'}`}>{paper.dueDate}</span></div>
+          {!isSubLink && (
+            <div className="text-[#ff6600]">
+              <b>{t.assignment.strictTimeLabel}</b> <span className="font-mono font-bold text-slate-900">{t.assignment.strictTimeValue(paper.durationMinutes, paper.gracePeriodMinutes)}</span>
+            </div>
+          )}
         </div>
 
         {/* Instructions */}
@@ -2096,12 +2238,29 @@ function MoodleExamAssignmentView({
                     </div>
                   </div>
                   <div className="grid grid-cols-2 p-3.5 bg-white border-b border-slate-100">
-                    <span className="font-bold text-slate-500">{t.assignment.submittedLabel}</span>
-                    <span className="font-bold text-emerald-600 font-mono">{t.assignment.submittedValue}</span>
+                    <span className="font-bold text-slate-500">
+                      {isSubLink ? t.submissionLink.typeRowLabel : t.assignment.submittedLabel}
+                    </span>
+                    <span className={`font-bold ${isSubLink ? 'text-teal-700' : 'text-emerald-600 font-mono'}`}>
+                      {isSubLink ? t.submissionLink.typeRowValue : t.assignment.submittedValue}
+                    </span>
                   </div>
                   <div className="grid grid-cols-2 p-3.5 bg-slate-50/80">
-                    <span className="font-bold text-slate-500">{t.assignment.questionPaperPdfLabel}</span>
-                    <span className="font-bold text-[#ff6600] font-mono">{paper.pdfFileName}</span>
+                    <span className="font-bold text-slate-500">
+                      {isSubLink ? t.submissionLink.deadlineRowLabel : t.assignment.questionPaperPdfLabel}
+                    </span>
+                    {isSubLink ? (
+                      <span className={`font-bold ${deadlinePassed ? 'text-red-600' : 'text-slate-900'}`}>
+                        {paper.dueDate}
+                        {deadlineCountdownText && (
+                          <span className="ml-2 text-[11px] font-mono px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                            {deadlineCountdownText}
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="font-bold text-[#ff6600] font-mono">{paper.pdfFileName}</span>
+                    )}
                   </div>
                 </div>
 
@@ -2118,7 +2277,7 @@ function MoodleExamAssignmentView({
                     className="inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 transition cursor-pointer"
                   >
                     <UserCheck className="w-3.5 h-3.5 text-[#ff6600]" />
-                    <span>{t.visibility.editAccessBtn}</span>
+                    <span>{isSubLink ? t.visibility.editAccessAndDeadlineBtn : t.visibility.editAccessBtn}</span>
                   </button>
                 </div>
               </div>
@@ -2130,8 +2289,175 @@ function MoodleExamAssignmentView({
           /* ------------------------------------------------------------- */
           <div className="space-y-6 pt-2">
             
-            {/* 2A: STUDENT HAS NOT STARTED EXAM YET (Paper is LOCKED!) */}
-            {!activeSession && !submission && (
+            {/* 2-SUBMISSION-LINK: DIRECT HOMEWORK / TASK UPLOAD (No Teacher PDF, No Timed Lock) */}
+            {isSubLink && (
+              <div className="space-y-5">
+                {/* Deadline Banner */}
+                <div className={`p-5 rounded-3xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  deadlinePassed
+                    ? 'bg-red-50/80 border-red-200 text-red-900'
+                    : 'bg-gradient-to-r from-teal-50/80 to-emerald-50/60 border-teal-200 text-slate-900'
+                }`}>
+                  <div className="flex items-start space-x-3.5">
+                    <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
+                      deadlinePassed ? 'bg-red-600 text-white' : 'bg-teal-600 text-white'
+                    }`}>
+                      {deadlinePassed ? <Lock className="w-5 h-5" /> : <UploadCloud className="w-5 h-5" />}
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className={`font-black text-base ${deadlinePassed ? 'text-red-800' : 'text-slate-900'}`}>
+                        {deadlinePassed ? t.submissionLink.bannerClosedTitle : t.submissionLink.bannerOpenTitle}
+                      </h3>
+                      <p className={`text-xs leading-relaxed ${deadlinePassed ? 'text-red-700' : 'text-slate-600'}`}>
+                        {deadlinePassed ? t.submissionLink.bannerClosedDesc : t.submissionLink.bannerOpenDesc}
+                      </p>
+                    </div>
+                  </div>
+
+                  {!deadlinePassed && deadlineCountdownText && (
+                    <span className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-full bg-white border border-teal-200 text-teal-700 font-black font-mono text-xs shrink-0 self-start sm:self-center shadow-xs">
+                      <Clock className="w-3.5 h-3.5 text-teal-600" />
+                      <span>{deadlineCountdownText}</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Upload Form (Open before deadline & not yet graded) */}
+                {!deadlinePassed && !(submission && submission.marks !== null) ? (
+                  <div className="border border-slate-200/80 rounded-3xl p-5 md:p-6 bg-[#fffaf4]/60 space-y-4">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <h3 className="font-black text-sm text-slate-900 flex items-center space-x-2">
+                        <UploadCloud className="w-4 h-4 text-teal-600" />
+                        <span>{t.assignment.answerSubmissionTitle}</span>
+                      </h3>
+                      {submission && (
+                        <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+                          {t.submissionLink.alreadySubmittedNote}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Mode Selector */}
+                    <div className="inline-flex p-1 rounded-xl bg-slate-100 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setUploadMode('PDF')}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          uploadMode === 'PDF'
+                            ? 'bg-white text-teal-700 shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {t.submissionLink.modeSingleDoc}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUploadMode('IMAGES')}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          uploadMode === 'IMAGES'
+                            ? 'bg-white text-teal-700 shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {t.assignment.modeMultiplePhotos}
+                      </button>
+                    </div>
+
+                    {uploadMode === 'PDF' ? (
+                      <div className="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-2xl p-6 bg-white text-center transition">
+                        <input
+                          type="file"
+                          id="student-sublink-doc"
+                          accept=".pdf,.doc,.docx,image/*"
+                          onChange={handlePdfChange}
+                          className="hidden"
+                        />
+                        <label htmlFor="student-sublink-doc" className="cursor-pointer flex flex-col items-center justify-center space-y-2.5">
+                          <div className="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200/80 text-teal-600 flex items-center justify-center shadow-xs">
+                            <ArrowDown className="w-5 h-5 stroke-[2.5]" />
+                          </div>
+                          {selectedFile ? (
+                            <div className="text-xs">
+                              <span className="font-bold text-emerald-600 block font-mono">{selectedFile.name}</span>
+                              <span className="text-slate-500">{selectedFile.size} &bull; {t.assignment.readyToSubmit}</span>
+                            </div>
+                          ) : (
+                            <div className="text-xs text-slate-600">
+                              <span className="font-bold block text-slate-900">{t.submissionLink.selectSingleDocTitle}</span>
+                              <span className="text-[11px] text-slate-400">{t.submissionLink.selectSingleDocHint}</span>
+                            </div>
+                          )}
+                        </label>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-2xl p-6 bg-white text-center transition">
+                          <input
+                            type="file"
+                            id="student-sublink-images"
+                            multiple
+                            accept="image/*"
+                            onChange={handleImagesChange}
+                            className="hidden"
+                          />
+                          <label htmlFor="student-sublink-images" className="cursor-pointer flex flex-col items-center justify-center space-y-2 text-xs">
+                            <div className="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200/80 text-teal-600 flex items-center justify-center">
+                              <ArrowDown className="w-5 h-5" />
+                            </div>
+                            <span className="font-bold text-slate-900">{t.assignment.selectMultiPhotosTitle}</span>
+                            <span className="text-[11px] text-slate-400">{t.assignment.selectMultiPhotosHint}</span>
+                          </label>
+                        </div>
+
+                        {selectedImages.length > 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                            {selectedImages.map((img, idx) => (
+                              <div key={img.id} className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between">
+                                <span className="truncate max-w-[100px] text-slate-700 font-mono">{t.assignment.pagePrefix(idx + 1)} {img.name}</span>
+                                <button onClick={() => removeImage(img.id)} className="text-rose-500 p-1 hover:text-rose-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="pt-2">
+                      <button
+                        onClick={triggerSubmit}
+                        disabled={!canSubmit || isSubmitting}
+                        className={`px-6 py-2.5 rounded-full font-bold text-xs transition flex items-center space-x-2 ${
+                          !canSubmit
+                            ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                            : isSubmitting
+                            ? 'bg-teal-700 text-white'
+                            : 'bg-teal-600 hover:bg-teal-700 text-white shadow-md shadow-teal-500/25 cursor-pointer'
+                        }`}
+                      >
+                        {isSubmitting ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>{uploadProgressText || t.assignment.uploadingAnswer}</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{submission ? t.submissionLink.replaceBtn : t.submissionLink.uploadBtn}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                ) : submission && submission.marks !== null ? (
+                  <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold">
+                    {t.submissionLink.gradedLockedNote}
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            {/* 2A: STUDENT HAS NOT STARTED EXAM YET (Timed Paper is LOCKED!) */}
+            {!isSubLink && !activeSession && !submission && (
               <div className="p-6 rounded-3xl border border-orange-200/90 bg-gradient-to-b from-[#fffaf4] to-orange-50/50 space-y-4">
                 <div className="flex items-start space-x-3.5">
                   <div className="w-11 h-11 rounded-2xl bg-[#ff6600] text-white flex items-center justify-center shrink-0 shadow-md shadow-orange-500/25">
@@ -2167,8 +2493,8 @@ function MoodleExamAssignmentView({
               </div>
             )}
 
-            {/* 2B: STUDENT IS ACTIVELY WRITING EXAM (Paper is UNLOCKED & Timer is Running) */}
-            {activeSession && (
+            {/* 2B: STUDENT IS ACTIVELY WRITING EXAM (Timed Paper is UNLOCKED & Timer is Running) */}
+            {!isSubLink && activeSession && (
               <div className="space-y-6 border-t border-slate-100 pt-5">
                 {/* Unlocked Paper Viewer Header */}
                 <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[#fffaf4] border border-orange-200/70 text-xs flex-wrap gap-2">
@@ -2376,6 +2702,14 @@ function MoodleExamAssignmentView({
                       <td className="p-3.5 text-slate-700 font-mono">
                         {submission ? (
                           <span className="text-emerald-600 font-bold">{t.assignment.assignmentSubmitted}</span>
+                        ) : isSubLink ? (
+                          deadlinePassed ? (
+                            <span className="text-red-600 font-bold">{t.courses.deadlineClosedBadge}</span>
+                          ) : deadlineCountdownText ? (
+                            <span className="text-teal-700 font-bold">{deadlineCountdownText}</span>
+                          ) : (
+                            <span className="text-slate-500">{t.assignment.availableByDueDate}</span>
+                          )
                         ) : activeSession ? (
                           <span className="text-[#ff6600] font-bold">{t.assignment.timeLeftSuffix(formatTime(hardSecondsLeft))}</span>
                         ) : (
@@ -2621,16 +2955,20 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
                     </span>
                   </td>
                   <td className="p-4 font-mono font-semibold text-slate-700">
-                    {t.common.minsUnit(sub.durationTakenMins)}
+                    {isSubmissionLinkPaper(paper) ? '-' : t.common.minsUnit(sub.durationTakenMins)}
                   </td>
                   <td className="p-4 font-mono">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                      (sub.tabSwitches || 0) > 0
-                        ? 'bg-red-50 text-red-700 border-red-200'
-                        : 'bg-slate-50 text-slate-500 border-slate-200'
-                    }`}>
-                      {sub.tabSwitches || 0}
-                    </span>
+                    {isSubmissionLinkPaper(paper) ? (
+                      <span className="text-slate-400">-</span>
+                    ) : (
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                        (sub.tabSwitches || 0) > 0
+                          ? 'bg-red-50 text-red-700 border-red-200'
+                          : 'bg-slate-50 text-slate-500 border-slate-200'
+                      }`}>
+                        {sub.tabSwitches || 0}
+                      </span>
+                    )}
                   </td>
                   <td className="p-4 font-bold font-mono">
                     {sub.marks !== null ? (
@@ -2880,31 +3218,59 @@ function PaperVisibilitySelector({
 }
 
 // ---------------------------------------------------------------------------------
-// 5. CREATE PAPER MODAL (Teacher Uploads Question Paper PDF + Student Visibility)
+// 5. CREATE PAPER / OPEN SUBMISSION LINK MODAL
 // ---------------------------------------------------------------------------------
 function MoodleCreatePaperModal({
   t,
   lang,
   students = [],
   onRefreshStudents,
+  initialMode = 'TIMED_EXAM',
   defaultSection = 'Full Papers',
   onSave,
   onClose,
 }) {
+  const [paperMode, setPaperMode] = useState(
+    initialMode === 'SUBMISSION_LINK' ? 'SUBMISSION_LINK' : 'TIMED_EXAM'
+  );
+  const isSubLink = paperMode === 'SUBMISSION_LINK';
+
   const [title, setTitle] = useState('');
   const [section, setSection] = useState(
-    PAPER_SECTIONS.includes(defaultSection) ? defaultSection : 'Full Papers'
+    PAPER_SECTIONS.includes(defaultSection)
+      ? defaultSection
+      : (initialMode === 'SUBMISSION_LINK' ? 'Home Work Assignment' : 'Full Papers')
   );
   const [subject, setSubject] = useState('Pure Mathematics');
   const [durationMinutes, setDurationMinutes] = useState('180');
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState('15');
+  const [totalMarks, setTotalMarks] = useState('100');
   const [dueDateInput, setDueDateInput] = useState(getDefaultDueDateInput);
-  const [instructions, setInstructions] = useState(t.createPaperModal.defaultInstructions);
+  const [instructions, setInstructions] = useState(
+    initialMode === 'SUBMISSION_LINK'
+      ? t.submissionLink.defaultInstructions
+      : t.createPaperModal.defaultInstructions
+  );
   const [visibility, setVisibility] = useState('ALL');
   const [assignedStudentIds, setAssignedStudentIds] = useState([]);
   const [pdfFile, setPdfFile] = useState(null);
   const [formError, setFormError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const handleModeSwitch = (nextMode) => {
+    setFormError(null);
+    setPaperMode(nextMode);
+    if (nextMode === 'SUBMISSION_LINK') {
+      if (section === 'Full Papers') setSection('Home Work Assignment');
+      if (instructions === t.createPaperModal.defaultInstructions) {
+        setInstructions(t.submissionLink.defaultInstructions);
+      }
+    } else {
+      if (instructions === t.submissionLink.defaultInstructions) {
+        setInstructions(t.createPaperModal.defaultInstructions);
+      }
+    }
+  };
 
   const handlePdfUpload = (e) => {
     setFormError(null);
@@ -2927,7 +3293,7 @@ function MoodleCreatePaperModal({
     setFormError(null);
     if (!title.trim()) return;
 
-    if (!pdfFile?.rawFile) {
+    if (!isSubLink && !pdfFile?.rawFile) {
       setFormError(t.createPaperModal.pdfRequiredError);
       return;
     }
@@ -2937,19 +3303,30 @@ function MoodleCreatePaperModal({
       return;
     }
 
+    const dueDateUtc = dueDateInput ? new Date(dueDateInput).toISOString() : null;
+
     setIsSaving(true);
     try {
-      const uploadRes = await api.uploadFile(pdfFile.rawFile, 'papers');
+      let pdfUrl = '';
+      let pdfFileName = '';
+      if (!isSubLink) {
+        const uploadRes = await api.uploadFile(pdfFile.rawFile, 'papers');
+        pdfUrl = uploadRes.fileUrl;
+        pdfFileName = uploadRes.fileName || pdfFile.name;
+      }
       await onSave({
         title: title.trim(),
+        paperMode,
         section,
         subject,
-        durationMinutes,
-        gracePeriodMinutes,
+        durationMinutes: isSubLink ? 0 : durationMinutes,
+        gracePeriodMinutes: isSubLink ? 0 : gracePeriodMinutes,
+        totalMarks: Number(totalMarks || 100),
         dueDate: formatDueDateDisplay(dueDateInput),
+        dueDateUtc,
         instructions,
-        pdfUrl: uploadRes.fileUrl,
-        pdfFileName: uploadRes.fileName || pdfFile.name,
+        pdfUrl,
+        pdfFileName,
         visibility,
         assignedStudentIds: visibility === 'SELECTED' ? assignedStudentIds : []
       });
@@ -2965,9 +3342,37 @@ function MoodleCreatePaperModal({
       <div className="bg-white rounded-3xl border border-slate-100 max-w-lg w-full p-6 md:p-7 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
           <h3 className="text-base font-black text-slate-900 tracking-tight">
-            {t.createPaperModal.heading}
+            {isSubLink ? t.submissionLink.modalHeading : t.createPaperModal.heading}
           </h3>
           <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center transition cursor-pointer">✕</button>
+        </div>
+
+        {/* Mode Switcher Tabs: Timed Exam Paper (PDF) vs Submission Link (No PDF) */}
+        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl text-xs">
+          <button
+            type="button"
+            onClick={() => handleModeSwitch('TIMED_EXAM')}
+            className={`py-2 px-3 rounded-xl font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
+              !isSubLink
+                ? 'bg-white text-[#ff6600] shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.submissionLink.modeTabTimed}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleModeSwitch('SUBMISSION_LINK')}
+            className={`py-2 px-3 rounded-xl font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
+              isSubLink
+                ? 'bg-white text-teal-700 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <UploadCloud className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.submissionLink.modeTabLink}</span>
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
@@ -2977,34 +3382,41 @@ function MoodleCreatePaperModal({
             </div>
           )}
 
+          {isSubLink && (
+            <div className="p-3 rounded-2xl bg-teal-50/70 border border-teal-200/80 text-[11px] text-teal-900 font-medium leading-relaxed">
+              {t.submissionLink.noTeacherPdfNote}
+            </div>
+          )}
+
           <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.paperTitleLabel}</label>
+            <label className="block text-slate-700 font-semibold mb-1.5">
+              {isSubLink ? t.submissionLink.titleLabel : t.createPaperModal.paperTitleLabel}
+            </label>
             <input
               type="text"
               required
-              placeholder={t.createPaperModal.paperTitlePlaceholder}
+              placeholder={isSubLink ? t.submissionLink.titlePlaceholder : t.createPaperModal.paperTitlePlaceholder}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs bg-white text-slate-900 placeholder:text-slate-400 transition"
             />
           </div>
 
-          <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.sectionLabel}</label>
-            <select
-              value={section}
-              onChange={(e) => setSection(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs bg-white text-slate-900 font-semibold transition"
-            >
-              {PAPER_SECTIONS.map((sec) => (
-                <option key={sec} value={sec}>
-                  {t.sections.items[sec] || sec}
-                </option>
-              ))}
-            </select>
-          </div>
-
           <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.sectionLabel}</label>
+              <select
+                value={section}
+                onChange={(e) => setSection(e.target.value)}
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs bg-white text-slate-900 font-semibold transition"
+              >
+                {PAPER_SECTIONS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {t.sections.items[sec] || sec}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.subjectStreamLabel}</label>
               <select
@@ -3017,64 +3429,108 @@ function MoodleCreatePaperModal({
                 <option value="Combined Mathematics (Full)">{t.createPaperModal.streamCombined}</option>
               </select>
             </div>
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.durationLabel}</label>
-              <input
-                type="number"
-                required
-                min="10"
-                max="360"
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
-              />
-            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.graceBufferLabel}</label>
-              <input
-                type="number"
-                required
-                min="2"
-                max="60"
-                value={gracePeriodMinutes}
-                onChange={(e) => setGracePeriodMinutes(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
-              />
-            </div>
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.dueDateLabel}</label>
-              <input
-                type="datetime-local"
-                required
-                value={dueDateInput}
-                onChange={(e) => setDueDateInput(e.target.value)}
-                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
-              />
-            </div>
-          </div>
+          {!isSubLink ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.durationLabel}</label>
+                  <input
+                    type="number"
+                    required
+                    min="10"
+                    max="360"
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.graceBufferLabel}</label>
+                  <input
+                    type="number"
+                    required
+                    min="2"
+                    max="60"
+                    value={gracePeriodMinutes}
+                    onChange={(e) => setGracePeriodMinutes(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+                  />
+                </div>
+              </div>
 
-          <div className="p-3.5 bg-[#fffaf4] border border-orange-200/80 rounded-2xl space-y-2">
-            <label className="block text-slate-900 font-bold">{t.createPaperModal.uploadPdfLabel}</label>
-            <input
-              type="file"
-              accept=".pdf"
-              id="teacher-new-pdf"
-              onChange={handlePdfUpload}
-              className="hidden"
-            />
-            <label
-              htmlFor="teacher-new-pdf"
-              className="border border-dashed border-orange-300 rounded-xl p-3 flex items-center justify-between cursor-pointer hover:border-[#ff6600] bg-white transition"
-            >
-              <span className="text-xs text-slate-700 truncate font-medium">
-                {pdfFile ? `${pdfFile.name} (${pdfFile.size})` : t.createPaperModal.selectPdfPrompt}
-              </span>
-              <UploadCloud className="w-4 h-4 text-[#ff6600] shrink-0" />
-            </label>
-          </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.dueDateLabel}</label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={dueDateInput}
+                    onChange={(e) => setDueDateInput(e.target.value)}
+                    className="w-full px-3 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1.5">{t.submissionLink.totalMarksLabel}</label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    max="1000"
+                    value={totalMarks}
+                    onChange={(e) => setTotalMarks(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3.5 bg-[#fffaf4] border border-orange-200/80 rounded-2xl space-y-2">
+                <label className="block text-slate-900 font-bold">{t.createPaperModal.uploadPdfLabel}</label>
+                <input
+                  type="file"
+                  accept=".pdf"
+                  id="teacher-new-pdf"
+                  onChange={handlePdfUpload}
+                  className="hidden"
+                />
+                <label
+                  htmlFor="teacher-new-pdf"
+                  className="border border-dashed border-orange-300 rounded-xl p-3 flex items-center justify-between cursor-pointer hover:border-[#ff6600] bg-white transition"
+                >
+                  <span className="text-xs text-slate-700 truncate font-medium">
+                    {pdfFile ? `${pdfFile.name} (${pdfFile.size})` : t.createPaperModal.selectPdfPrompt}
+                  </span>
+                  <UploadCloud className="w-4 h-4 text-[#ff6600] shrink-0" />
+                </label>
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1.5">{t.submissionLink.deadlineLabel}</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={dueDateInput}
+                  onChange={(e) => setDueDateInput(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 text-xs font-mono bg-white text-slate-900 transition"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1.5">{t.submissionLink.totalMarksLabel}</label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  max="1000"
+                  value={totalMarks}
+                  onChange={(e) => setTotalMarks(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 text-xs font-mono bg-white text-slate-900 transition"
+                />
+              </div>
+            </div>
+          )}
 
           <PaperVisibilitySelector
             visibility={visibility}
@@ -3093,7 +3549,9 @@ function MoodleCreatePaperModal({
           />
 
           <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.instructionsLabel}</label>
+            <label className="block text-slate-700 font-semibold mb-1.5">
+              {isSubLink ? t.submissionLink.instructionsLabel : t.createPaperModal.instructionsLabel}
+            </label>
             <textarea
               rows={2}
               value={instructions}
@@ -3114,15 +3572,19 @@ function MoodleCreatePaperModal({
             <button
               type="submit"
               disabled={isSaving}
-              className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] disabled:opacity-60 text-white font-bold text-xs shadow-md shadow-orange-500/25 transition cursor-pointer flex items-center space-x-2"
+              className={`px-5 py-2.5 rounded-full disabled:opacity-60 text-white font-bold text-xs shadow-md transition cursor-pointer flex items-center space-x-2 ${
+                isSubLink
+                  ? 'bg-teal-600 hover:bg-teal-700 shadow-teal-500/25'
+                  : 'bg-[#ff6600] hover:bg-[#e65c00] shadow-orange-500/25'
+              }`}
             >
               {isSaving ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>{t.createPaperModal.uploadingPaper}</span>
+                  <span>{isSubLink ? t.submissionLink.creatingBtn : t.createPaperModal.uploadingPaper}</span>
                 </>
               ) : (
-                <span>{t.createPaperModal.saveAndPublish}</span>
+                <span>{isSubLink ? t.submissionLink.createBtn : t.createPaperModal.saveAndPublish}</span>
               )}
             </button>
           </div>
@@ -3133,15 +3595,17 @@ function MoodleCreatePaperModal({
 }
 
 // ---------------------------------------------------------------------------------
-// 5B. MANAGE PAPER STUDENT ACCESS MODAL (Edit visibility of existing papers)
+// 5B. MANAGE PAPER STUDENT ACCESS & DEADLINE MODAL
 // ---------------------------------------------------------------------------------
 function ManagePaperAccessModal({ paper, students = [], onRefreshStudents, t, lang, onSave, onClose }) {
+  const isSubLink = isSubmissionLinkPaper(paper);
   const [visibility, setVisibility] = useState(
     (paper?.visibility || 'ALL').toUpperCase() === 'SELECTED' ? 'SELECTED' : 'ALL'
   );
   const [selectedStudentIds, setSelectedStudentIds] = useState(
     Array.isArray(paper?.assignedStudentIds) ? [...paper.assignedStudentIds] : []
   );
+  const [dueDateInput, setDueDateInput] = useState(() => toDatetimeLocalInput(paper?.dueDateUtc));
   const [formError, setFormError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -3154,7 +3618,15 @@ function ManagePaperAccessModal({ paper, students = [], onRefreshStudents, t, la
     }
     setIsSaving(true);
     try {
-      await onSave(paper.id, visibility, visibility === 'SELECTED' ? selectedStudentIds : []);
+      const updatedDueDate = isSubLink && dueDateInput ? formatDueDateDisplay(dueDateInput) : null;
+      const updatedDueDateUtc = isSubLink && dueDateInput ? new Date(dueDateInput).toISOString() : null;
+      await onSave(
+        paper.id,
+        visibility,
+        visibility === 'SELECTED' ? selectedStudentIds : [],
+        updatedDueDate,
+        updatedDueDateUtc
+      );
     } catch (err) {
       setFormError(translateBackendError(err.message, lang, err.message));
     } finally {
@@ -3185,6 +3657,19 @@ function ManagePaperAccessModal({ paper, students = [], onRefreshStudents, t, la
           {formError && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-semibold">
               {formError}
+            </div>
+          )}
+
+          {isSubLink && (
+            <div>
+              <label className="block text-slate-700 font-semibold mb-1.5">{t.visibility.deadlineUpdateLabel}</label>
+              <input
+                type="datetime-local"
+                required
+                value={dueDateInput}
+                onChange={(e) => setDueDateInput(e.target.value)}
+                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 text-xs font-mono bg-white text-slate-900 transition"
+              />
             </div>
           )}
 
@@ -3266,10 +3751,12 @@ function MoodleGradeModal({ submission, paper, t, onSave, onClose }) {
             <span className="text-slate-500 font-medium">{t.gradeModal.fileScriptLabel}</span>
             <span className="font-bold text-[#ff6600] font-mono">{submission.fileName}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500 font-medium">{t.gradeModal.durationTakenLabel}</span>
-            <span className="font-mono font-bold text-slate-800">{t.common.minsUnit(submission.durationTakenMins)}</span>
-          </div>
+          {!isSubmissionLinkPaper(paper) && (
+            <div className="flex justify-between">
+              <span className="text-slate-500 font-medium">{t.gradeModal.durationTakenLabel}</span>
+              <span className="font-mono font-bold text-slate-800">{t.common.minsUnit(submission.durationTakenMins)}</span>
+            </div>
+          )}
         </div>
 
         <form onSubmit={handleSave} className="space-y-4 text-xs">

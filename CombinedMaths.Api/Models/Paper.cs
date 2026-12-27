@@ -12,10 +12,13 @@ public class Paper
     public string Subject { get; set; } = string.Empty;
     public string Section { get; set; } = "Full Papers";
     public string CourseName { get; set; } = "Combined Mathematics 2026 (A/L)";
+    // "TIMED_EXAM" (question paper PDF + strict timer) | "SUBMISSION_LINK" (no teacher PDF, open upload until deadline)
+    public string PaperMode { get; set; } = "TIMED_EXAM";
     public int DurationMinutes { get; set; }
     public int GracePeriodMinutes { get; set; } = 15;
     public string OpenedDate { get; set; } = string.Empty;
     public string DueDate { get; set; } = string.Empty;
+    public DateTime? DueDateUtc { get; set; }
     public string PdfUrl { get; set; } = string.Empty;
     public string PdfFileName { get; set; } = string.Empty;
     public string PdfFileSize { get; set; } = "2.5 MB";
@@ -51,6 +54,9 @@ public class Paper
             AssignedStudentIdsJson = JsonSerializer.Serialize(value ?? new List<string>());
         }
     }
+
+    public bool IsSubmissionLink() =>
+        string.Equals(PaperMode, "SUBMISSION_LINK", StringComparison.OrdinalIgnoreCase);
 
     public bool CanStudentAccess(string? userId)
     {

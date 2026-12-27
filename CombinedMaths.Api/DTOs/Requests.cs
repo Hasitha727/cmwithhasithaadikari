@@ -31,12 +31,16 @@ public record CreatePaperRequest(
     int? TotalMarks,
     string? Section = null,
     string? Visibility = null,
-    List<string>? AssignedStudentIds = null
+    List<string>? AssignedStudentIds = null,
+    string? PaperMode = null,
+    string? DueDateUtc = null
 );
 
 public record UpdatePaperVisibilityRequest(
     string Visibility,
-    List<string>? AssignedStudentIds = null
+    List<string>? AssignedStudentIds = null,
+    string? DueDate = null,
+    string? DueDateUtc = null
 );
 
 public record StartExamRequest(

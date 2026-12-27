@@ -105,37 +105,56 @@ public class SubmissionsController : ControllerBase
 
         var now = DateTime.UtcNow;
 
-        // Check if there is an active session
-        var session = await _context.ExamSessions
-            .Where(s => s.PaperId == request.PaperId && s.StudentIndex == effectiveStudentIndex && s.IsActive)
-            .OrderByDescending(s => s.StartedAt)
-            .FirstOrDefaultAsync();
+        // Check if previous submission exists
+        var existing = await _context.Submissions
+            .FirstOrDefaultAsync(s => s.PaperId == request.PaperId && s.StudentIndex == effectiveStudentIndex);
 
         string status = "ON_TIME";
         int durationTaken = 1;
         int tabSwitches = request.TabSwitches;
 
-        if (session != null)
+        if (paper.IsSubmissionLink())
         {
-            tabSwitches = Math.Max(tabSwitches, session.TabSwitches);
-            durationTaken = (int)Math.Max(1, Math.Round((now - session.StartedAt).TotalMinutes));
-
-            if (now > session.HardCutoffAt)
+            if (!isTeacher && paper.DueDateUtc.HasValue && now > paper.DueDateUtc.Value)
             {
-                status = "DISQUALIFIED";
-            }
-            else if (now > session.WritingEndsAt)
-            {
-                status = "LATE";
+                return BadRequest(new { message = "The submission deadline has passed." });
             }
 
-            // Close session
-            session.IsActive = false;
+            if (!isTeacher && existing != null && existing.Marks.HasValue)
+            {
+                return BadRequest(new { message = "This submission has already been graded and cannot be changed." });
+            }
+
+            status = "ON_TIME";
+            durationTaken = 0;
+            tabSwitches = 0;
         }
+        else
+        {
+            // Check if there is an active session for timed exams
+            var session = await _context.ExamSessions
+                .Where(s => s.PaperId == request.PaperId && s.StudentIndex == effectiveStudentIndex && s.IsActive)
+                .OrderByDescending(s => s.StartedAt)
+                .FirstOrDefaultAsync();
 
-        // Check if previous submission exists
-        var existing = await _context.Submissions
-            .FirstOrDefaultAsync(s => s.PaperId == request.PaperId && s.StudentIndex == effectiveStudentIndex);
+            if (session != null)
+            {
+                tabSwitches = Math.Max(tabSwitches, session.TabSwitches);
+                durationTaken = (int)Math.Max(1, Math.Round((now - session.StartedAt).TotalMinutes));
+
+                if (now > session.HardCutoffAt)
+                {
+                    status = "DISQUALIFIED";
+                }
+                else if (now > session.WritingEndsAt)
+                {
+                    status = "LATE";
+                }
+
+                // Close session
+                session.IsActive = false;
+            }
+        }
 
         var submissionId = existing?.Id ?? $"sub-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
 

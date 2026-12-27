@@ -61,6 +61,11 @@ public class ExamSessionsController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "You do not have access to this paper." });
         }
 
+        if (paper.IsSubmissionLink())
+        {
+            return BadRequest(new { message = "This item is an open submission link and does not require starting a timed exam." });
+        }
+
         var effectiveIndex = isTeacher ? request.StudentIndex : (auth.IndexNo ?? request.StudentIndex);
 
         // Close any existing active sessions for this student & paper

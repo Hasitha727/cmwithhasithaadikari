@@ -36,6 +36,14 @@ public static class DbInitializer
             context.Database.ExecuteSqlRaw("""
                 ALTER TABLE "Papers" ADD COLUMN IF NOT EXISTS "AssignedStudentIdsJson" TEXT NOT NULL DEFAULT '[]';
                 """);
+
+            context.Database.ExecuteSqlRaw("""
+                ALTER TABLE "Papers" ADD COLUMN IF NOT EXISTS "PaperMode" TEXT NOT NULL DEFAULT 'TIMED_EXAM';
+                """);
+
+            context.Database.ExecuteSqlRaw("""
+                ALTER TABLE "Papers" ADD COLUMN IF NOT EXISTS "DueDateUtc" TIMESTAMPTZ NULL;
+                """);
         }
         else if (context.Database.IsSqlite())
         {
@@ -93,6 +101,20 @@ public static class DbInitializer
                 {
                     context.Database.ExecuteSqlRaw("""
                         ALTER TABLE "Papers" ADD COLUMN "AssignedStudentIdsJson" TEXT NOT NULL DEFAULT '[]';
+                        """);
+                }
+
+                if (!existingColumns.Contains("PaperMode"))
+                {
+                    context.Database.ExecuteSqlRaw("""
+                        ALTER TABLE "Papers" ADD COLUMN "PaperMode" TEXT NOT NULL DEFAULT 'TIMED_EXAM';
+                        """);
+                }
+
+                if (!existingColumns.Contains("DueDateUtc"))
+                {
+                    context.Database.ExecuteSqlRaw("""
+                        ALTER TABLE "Papers" ADD COLUMN "DueDateUtc" TEXT NULL;
                         """);
                 }
             }

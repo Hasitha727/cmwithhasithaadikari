@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from './services/api';
 import { BRAND_INFO, PAPER_SECTIONS, TRANSLATIONS, translateBackendError } from './translations';
+import StudentProgressView from './components/StudentProgressView';
 import { 
   FileText, 
   UploadCloud, 
@@ -35,8 +36,34 @@ import {
   UserCheck,
   Check,
   HardDrive,
-  KeyRound
+  KeyRound,
+  Sun,
+  Moon,
+  TrendingUp,
+  Award,
+  Sparkles,
+  CheckSquare
 } from 'lucide-react';
+
+const LOGIN_SLIDES = [
+  '/slides/maths-calculus.jpg',
+  '/slides/maths-study.jpg',
+  '/slides/maths-mechanics.jpg',
+  '/slides/maths-campus.jpg',
+];
+
+const getAlExamCountdown = () => {
+  const now = new Date();
+  // Target Sri Lanka A/L Exam window (Nov 10 of current year, rolling cleanly to next year if passed)
+  let targetYear = now.getFullYear();
+  let target = new Date(targetYear, 10, 10, 8, 30, 0); // Month 10 = November
+  if (target.getTime() <= now.getTime()) {
+    targetYear += 1;
+    target = new Date(targetYear, 10, 10, 8, 30, 0);
+  }
+  const daysLeft = Math.max(1, Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+  return { targetYear, daysLeft };
+};
 
 // ---------------------------------------------------------------------------------
 // INITIAL DATA & HELPERS
@@ -142,7 +169,7 @@ const SECTION_STYLES = {
   },
   'Challenge Papers': {
     Icon: Flame,
-    badgeClass: 'bg-orange-50 text-[#ff6600] border-orange-200',
+    badgeClass: 'bg-indigo-50 dark:bg-indigo-950/60 text-[#4f46e5] dark:text-indigo-400 border-indigo-200 dark:border-indigo-800',
   },
   'Week Test': {
     Icon: Calendar,
@@ -222,15 +249,30 @@ function BrandSocialLinks({ t, variant = 'light', compact = false }) {
   );
 }
 
+function ThemeToggle({ theme, toggleTheme, t }) {
+  const isDark = theme === 'dark';
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      title={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+      aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+      className="p-2 rounded-full bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-600 dark:text-amber-300 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 transition flex items-center justify-center cursor-pointer shrink-0"
+    >
+      {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+    </button>
+  );
+}
+
 function LanguageToggle({ lang, setLang, fullLabels = false, title = 'Select Language' }) {
   return (
     <div
-      className="inline-flex items-center p-1 rounded-full bg-slate-100 border border-slate-200/80 text-[11px] font-bold shrink-0"
+      className="inline-flex items-center p-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold shrink-0"
       role="group"
       aria-label={title}
       title={title}
     >
-      <span className="pl-2 pr-1 text-[#ff6600] flex items-center">
+      <span className="pl-2 pr-1 text-indigo-600 dark:text-indigo-400 flex items-center">
         <Globe className="w-3.5 h-3.5" />
       </span>
       <button
@@ -238,8 +280,8 @@ function LanguageToggle({ lang, setLang, fullLabels = false, title = 'Select Lan
         onClick={() => setLang('en')}
         className={`px-2.5 py-1 rounded-full transition cursor-pointer ${
           lang === 'en'
-            ? 'bg-white text-[#ff6600] shadow-xs'
-            : 'text-slate-600 hover:text-slate-900'
+            ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow-xs'
+            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
         }`}
       >
         {fullLabels ? 'English' : 'EN'}
@@ -249,8 +291,8 @@ function LanguageToggle({ lang, setLang, fullLabels = false, title = 'Select Lan
         onClick={() => setLang('si')}
         className={`px-2.5 py-1 rounded-full transition cursor-pointer ${
           lang === 'si'
-            ? 'bg-white text-[#ff6600] shadow-xs'
-            : 'text-slate-600 hover:text-slate-900'
+            ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow-xs'
+            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
         }`}
       >
         {fullLabels ? 'සිංහල' : 'සිං'}
@@ -260,6 +302,27 @@ function LanguageToggle({ lang, setLang, fullLabels = false, title = 'Select Lan
 }
 
 export default function App() {
+  // Theme State (Light / Dark Mode persisted in localStorage)
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem('cm_portal_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem('cm_portal_theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
   // Language State (Default: English 'en', Secondary: Sinhala 'si')
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem('cm_portal_lang');
@@ -683,13 +746,15 @@ export default function App() {
         onLogin={handleLogin}
         lang={lang}
         setLang={setLang}
+        theme={theme}
+        toggleTheme={toggleTheme}
         t={t}
       />
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col font-sans selection:bg-[#ff6600] selection:text-white">
+    <div className="min-h-screen bg-[#f4f7fb] dark:bg-[#0b1120] text-slate-900 dark:text-slate-100 flex flex-col font-sans selection:bg-indigo-600 selection:text-white transition-colors">
       {/* Toast Alert */}
       {toastMessage && (
         <div className="fixed top-4 right-4 z-50">
@@ -700,12 +765,12 @@ export default function App() {
               ? 'bg-amber-50/95 border-amber-200 text-amber-800'
               : toastMessage.type === 'success'
               ? 'bg-emerald-50/95 border-emerald-200 text-emerald-800'
-              : 'bg-white/95 border-orange-200 text-slate-800'
+              : 'bg-white/95 border-indigo-200 dark:border-indigo-800 text-slate-800 dark:text-slate-100'
           }`}>
             {toastMessage.type === 'error' && <XCircle className="w-4 h-4 shrink-0 text-red-500" />}
             {toastMessage.type === 'warning' && <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />}
             {toastMessage.type === 'success' && <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />}
-            {toastMessage.type === 'info' && <CheckCircle2 className="w-4 h-4 shrink-0 text-[#ff6600]" />}
+            {toastMessage.type === 'info' && <CheckCircle2 className="w-4 h-4 shrink-0 text-[#4f46e5] dark:text-indigo-400" />}
             <span>{toastMessage.message}</span>
           </div>
         </div>
@@ -714,13 +779,13 @@ export default function App() {
       {/* Anti-Cheat Tab Switch Alert Modal */}
       {tabSwitchAlert && activeSession && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl border border-red-200 max-w-md w-full p-7 text-center space-y-4 shadow-2xl">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-red-200 max-w-md w-full p-7 text-center space-y-4 shadow-2xl">
             <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-200 text-red-600 mx-auto flex items-center justify-center">
               <ShieldAlert className="w-7 h-7" />
             </div>
             <div>
-              <h3 className="text-lg font-black text-slate-900 tracking-tight">{t.tabSwitchModal.title}</h3>
-              <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+              <h3 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">{t.tabSwitchModal.title}</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
                 {t.tabSwitchModal.beforeCount}
                 <b className="text-red-600 font-black font-mono">
                   {t.tabSwitchModal.countText(activeSession.tabSwitches || 1)}
@@ -730,7 +795,7 @@ export default function App() {
             </div>
             <button
               onClick={() => setTabSwitchAlert(false)}
-              className="w-full py-3 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs shadow-md shadow-orange-500/25 transition cursor-pointer"
+              className="w-full py-3 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-xs shadow-md shadow-indigo-500/25 transition cursor-pointer"
             >
               {t.tabSwitchModal.dismiss}
             </button>
@@ -738,9 +803,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Floating Pill Navbar (SwiftDrop Style) */}
+      {/* Floating Pill Navbar (Academic Indigo & Dark Mode) */}
       <div className="sticky top-0 z-40 pt-3 sm:pt-4 px-3 sm:px-6 pointer-events-none">
-        <header className="max-w-6xl mx-auto flex items-center justify-between gap-2 bg-white/90 backdrop-blur-xl px-4 sm:px-6 py-2.5 rounded-full shadow-[0_8px_32px_0_rgba(0,0,0,0.06)] border border-slate-200/80 pointer-events-auto transition-all">
+        <header className="max-w-6xl mx-auto flex items-center justify-between gap-2 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl px-4 sm:px-6 py-2.5 rounded-full shadow-[0_8px_32px_0_rgba(15,23,42,0.08)] dark:shadow-[0_8px_32px_0_rgba(0,0,0,0.45)] border border-slate-200/80 dark:border-slate-800 pointer-events-auto transition-all">
           <div className="flex items-center space-x-3 md:space-x-4 min-w-0">
             <div
               onClick={() => setActiveView('courses')}
@@ -749,40 +814,53 @@ export default function App() {
               <img
                 src={BRAND_INFO.heroPhoto}
                 alt={BRAND_INFO.lecturerName}
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover object-top ring-2 ring-[#ff6600]/40 shadow-sm shrink-0 group-hover:scale-105 transition"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover object-top ring-2 ring-indigo-500/50 shadow-sm shrink-0 group-hover:scale-105 transition"
               />
               <div className="min-w-0 hidden sm:block">
-                <span className="font-black text-sm sm:text-base text-slate-900 block leading-tight tracking-tight truncate">
-                  {t.common.courseTitle}<span className="text-[#ff6600]">.</span>
+                <span className="font-black text-sm sm:text-base text-slate-900 dark:text-white block leading-tight tracking-tight truncate">
+                  {t.common.courseTitle}<span className="text-indigo-600 dark:text-indigo-400">.</span>
                 </span>
-                <span className="text-[10px] sm:text-[11px] text-slate-500 font-semibold block truncate">
+                <span className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
                   {t.common.portalSubtitle}
                 </span>
               </div>
-              <span className="sm:hidden font-black text-sm text-slate-900 tracking-tight whitespace-nowrap">
-                Hasitha<span className="text-[#ff6600]">.</span>
+              <span className="sm:hidden font-black text-sm text-slate-900 dark:text-white tracking-tight whitespace-nowrap">
+                Hasitha<span className="text-indigo-600 dark:text-indigo-400">.</span>
               </span>
             </div>
 
-            <div className="hidden sm:flex items-center space-x-1.5 pl-3 border-l border-slate-200/80 shrink-0">
+            <div className="hidden sm:flex items-center space-x-1.5 pl-3 border-l border-slate-200/80 dark:border-slate-700/80 shrink-0">
               <button
                 onClick={() => setActiveView('courses')}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                   activeView === 'courses'
-                    ? 'bg-[#ff6600] text-white shadow-md shadow-orange-500/20'
-                    : 'text-slate-600 hover:text-[#ff6600] hover:bg-orange-50'
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800'
                 }`}
               >
                 {t.nav.papers}
               </button>
+              {currentUser.role === 'student' && (
+                <button
+                  onClick={() => setActiveView('student_progress')}
+                  className={`inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                    activeView === 'student_progress'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>{t.nav.progress}</span>
+                </button>
+              )}
               {currentUser.role === 'teacher' && (
                 <>
                   <button
                     onClick={() => setActiveView('teacher_grading')}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                       activeView === 'teacher_grading'
-                        ? 'bg-[#ff6600] text-white shadow-md shadow-orange-500/20'
-                        : 'text-slate-600 hover:text-[#ff6600] hover:bg-orange-50'
+                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     {t.nav.grading}
@@ -791,8 +869,8 @@ export default function App() {
                     onClick={() => setActiveView('teacher_students')}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                       activeView === 'teacher_students'
-                        ? 'bg-[#ff6600] text-white shadow-md shadow-orange-500/20'
-                        : 'text-slate-600 hover:text-[#ff6600] hover:bg-orange-50'
+                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     {t.nav.students}
@@ -803,7 +881,7 @@ export default function App() {
           </div>
 
           {/* Right Controls */}
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
             {currentUser.role === 'teacher' && (
               <div className="hidden lg:inline-flex items-center space-x-1.5">
                 <button
@@ -815,13 +893,16 @@ export default function App() {
                 </button>
                 <button
                   onClick={() => openAddPaperModal('TIMED_EXAM')}
-                  className="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-[#111827] hover:bg-[#ff6600] text-white font-bold text-xs whitespace-nowrap transition shadow-sm cursor-pointer"
+                  className="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs whitespace-nowrap transition shadow-sm cursor-pointer"
                 >
                   <PlusCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{t.nav.addModelPaper}</span>
                 </button>
               </div>
             )}
+
+            {/* Dark / Light Mode Toggle */}
+            <ThemeToggle theme={theme} toggleTheme={toggleTheme} t={t} />
 
             {/* Language Switcher */}
             <LanguageToggle
@@ -833,7 +914,7 @@ export default function App() {
             {/* Change Password Button */}
             <button
               onClick={() => setShowChangePasswordModal(true)}
-              className="p-2 rounded-full bg-white hover:bg-orange-50 text-slate-600 hover:text-[#ff6600] border border-slate-200 hover:border-orange-200 text-xs font-bold transition flex items-center cursor-pointer"
+              className="p-2 rounded-full bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-200 dark:border-slate-700 text-xs font-bold transition flex items-center cursor-pointer"
               title={t.nav.changePasswordTitle}
               aria-label={t.nav.changePasswordTitle}
             >
@@ -841,15 +922,15 @@ export default function App() {
             </button>
 
             {/* User Badge */}
-            <div className="flex items-center space-x-2 px-1.5 lg:px-3 py-1 bg-orange-50/80 border border-orange-200/70 rounded-full text-xs">
-              <div className="w-6 h-6 rounded-full bg-[#ff7a00] text-white text-[10px] font-black flex items-center justify-center shrink-0 shadow-xs">
+            <div className="flex items-center space-x-2 px-1.5 lg:px-3 py-1 bg-indigo-50/80 dark:bg-indigo-950/60 border border-indigo-200/70 dark:border-indigo-800/70 rounded-full text-xs">
+              <div className="w-6 h-6 rounded-full bg-indigo-600 text-white text-[10px] font-black flex items-center justify-center shrink-0 shadow-xs">
                 {currentUser.initials || 'ST'}
               </div>
               <div className="text-left hidden lg:block">
-                <span className="font-bold text-slate-900 block leading-none max-w-[110px] truncate">
+                <span className="font-bold text-slate-900 dark:text-white block leading-none max-w-[110px] truncate">
                   {currentUser.name}
                 </span>
-                <span className="text-[10px] text-[#ff6600] font-bold font-mono">
+                <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold font-mono">
                   {currentUser.role === 'student' ? (currentUser.indexNo || t.common.studentRole) : t.common.teacherRole}
                 </span>
               </div>
@@ -858,7 +939,7 @@ export default function App() {
             {/* Logout Button */}
             <button
               onClick={handleLogout}
-              className="p-2 md:px-3.5 md:py-1.5 rounded-full bg-white hover:bg-[#ff6600] text-slate-600 hover:text-white border border-slate-200 hover:border-[#ff6600] text-xs font-bold whitespace-nowrap transition flex items-center space-x-1 cursor-pointer"
+              className="p-2 md:px-3.5 md:py-1.5 rounded-full bg-white dark:bg-slate-800 hover:bg-indigo-600 text-slate-600 dark:text-slate-300 hover:text-white border border-slate-200 dark:border-slate-700 hover:border-indigo-600 text-xs font-bold whitespace-nowrap transition flex items-center space-x-1 cursor-pointer"
               title={t.nav.logoutTitle}
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" />
@@ -867,35 +948,46 @@ export default function App() {
           </div>
         </header>
 
-        {/* Mobile Quick Nav Bar (Teacher / Small Screens) */}
-        {currentUser.role === 'teacher' && (
-          <div className="sm:hidden max-w-6xl mx-auto mt-2 flex items-center justify-center gap-1.5 bg-white/95 backdrop-blur-xl px-3 py-1.5 rounded-full shadow-sm border border-slate-200/80 pointer-events-auto">
+        {/* Mobile Quick Nav Bar (Teacher & Student on Small Screens) */}
+        <div className="sm:hidden max-w-6xl mx-auto mt-2 flex items-center justify-center gap-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl px-3 py-1.5 rounded-full shadow-sm border border-slate-200/80 dark:border-slate-800 pointer-events-auto">
+          <button
+            onClick={() => setActiveView('courses')}
+            className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+              activeView === 'courses' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {t.nav.papers}
+          </button>
+          {currentUser.role === 'student' ? (
             <button
-              onClick={() => setActiveView('courses')}
+              onClick={() => setActiveView('student_progress')}
               className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                activeView === 'courses' ? 'bg-[#ff6600] text-white' : 'text-slate-600'
+                activeView === 'student_progress' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              {t.nav.papers}
+              {t.nav.progress}
             </button>
-            <button
-              onClick={() => setActiveView('teacher_grading')}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                activeView === 'teacher_grading' ? 'bg-[#ff6600] text-white' : 'text-slate-600'
-              }`}
-            >
-              {t.nav.grading}
-            </button>
-            <button
-              onClick={() => setActiveView('teacher_students')}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                activeView === 'teacher_students' ? 'bg-[#ff6600] text-white' : 'text-slate-600'
-              }`}
-            >
-              {t.nav.students}
-            </button>
-          </div>
-        )}
+          ) : (
+            <>
+              <button
+                onClick={() => setActiveView('teacher_grading')}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                  activeView === 'teacher_grading' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {t.nav.grading}
+              </button>
+              <button
+                onClick={() => setActiveView('teacher_students')}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                  activeView === 'teacher_students' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {t.nav.students}
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Main Body */}
@@ -921,7 +1013,20 @@ export default function App() {
               setSelectedPaperId(paperId);
               setActiveView('teacher_grading');
             }}
+            onOpenProgress={() => setActiveView('student_progress')}
             onOpenAddPaperModal={openAddPaperModal}
+          />
+        ) : activeView === 'student_progress' && currentUser.role === 'student' ? (
+          <StudentProgressView
+            papers={papers}
+            submissions={submissions}
+            currentUser={currentUser}
+            t={t}
+            onSelectPaper={(paperId) => {
+              setSelectedPaperId(paperId);
+              setActiveView('assignment');
+            }}
+            onBack={() => setActiveView('courses')}
           />
         ) : activeView === 'assignment' && currentPaper ? (
           <MoodleExamAssignmentView 
@@ -985,6 +1090,7 @@ export default function App() {
               setSelectedPaperId(paperId);
               setActiveView('teacher_grading');
             }}
+            onOpenProgress={() => setActiveView('student_progress')}
             onOpenAddPaperModal={openAddPaperModal}
           />
         )}
@@ -993,27 +1099,27 @@ export default function App() {
       {/* Start Exam Confirmation Modal (Anti-Leak Protection) */}
       {showConfirmStartModal && currentPaper && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl border border-slate-100 max-w-md w-full p-7 space-y-5 shadow-2xl">
-            <div className="w-12 h-12 rounded-2xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-md w-full p-7 space-y-5 shadow-2xl">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 text-[#4f46e5] dark:text-indigo-400 flex items-center justify-center">
               <Clock className="w-6 h-6" />
             </div>
 
             <div>
-              <span className="text-[11px] font-black text-[#ff6600] uppercase tracking-wider">{currentPaper.subject}</span>
-              <h3 className="text-lg font-black text-slate-900 mt-0.5 tracking-tight">{currentPaper.title}</h3>
+              <span className="text-[11px] font-black text-[#4f46e5] dark:text-indigo-400 uppercase tracking-wider">{currentPaper.subject}</span>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white mt-0.5 tracking-tight">{currentPaper.title}</h3>
             </div>
 
             {/* Strict Exam Start Notice */}
-            <div className="p-4 rounded-2xl bg-orange-50/70 border border-orange-200 text-slate-700 text-xs space-y-2 leading-relaxed">
-              <div className="font-black flex items-center space-x-1.5 text-[#ff6600]">
+            <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-slate-700 dark:text-slate-300 text-xs space-y-2 leading-relaxed">
+              <div className="font-black flex items-center space-x-1.5 text-[#4f46e5] dark:text-indigo-400">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{t.startExamModal.heading}</span>
               </div>
               <p>
                 {t.startExamModal.para1Before}
-                <b className="text-slate-900">{t.startExamModal.para1ButtonName}</b>
+                <b className="text-slate-900 dark:text-white">{t.startExamModal.para1ButtonName}</b>
                 {t.startExamModal.para1Middle}
-                <b className="font-mono text-[#ff6600]">{t.startExamModal.para1Duration(currentPaper.durationMinutes)}</b>
+                <b className="font-mono text-[#4f46e5] dark:text-indigo-400">{t.startExamModal.para1Duration(currentPaper.durationMinutes)}</b>
                 {t.startExamModal.para1After}
               </p>
               <p>
@@ -1024,13 +1130,13 @@ export default function App() {
             <div className="flex items-center justify-end space-x-2.5 pt-2">
               <button
                 onClick={() => setShowConfirmStartModal(false)}
-                className="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
               >
                 {t.startExamModal.cancel}
               </button>
               <button
                 onClick={handleStartExam}
-                className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs shadow-md shadow-orange-500/25 flex items-center space-x-1.5 transition cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-xs shadow-md shadow-indigo-500/25 flex items-center space-x-1.5 transition cursor-pointer"
               >
                 <span>{t.startExamModal.confirm}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -1107,21 +1213,21 @@ export default function App() {
       )}
 
       {/* Branded Footer with Official Social & WhatsApp Contact */}
-      <footer className="bg-white border-t border-slate-200/70 py-5 mt-auto text-xs text-slate-500">
+      <footer className="bg-white dark:bg-slate-900 border-t border-slate-200/70 dark:border-slate-800 py-5 mt-auto text-xs text-slate-500 dark:text-slate-400 transition-colors">
         <div className="max-w-6xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-3.5">
           <div className="flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left">
             <div className="inline-flex items-center space-x-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className="font-bold text-slate-800">{t.footer.portalInfo}</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">{t.footer.portalInfo}</span>
             </div>
-            <span className="hidden sm:inline text-slate-300">&bull;</span>
+            <span className="hidden sm:inline text-slate-300 dark:text-slate-700">&bull;</span>
             <span>
-              {t.footer.loggedInAs} <b className="text-slate-900">{currentUser.name}</b>{' '}
-              {currentUser.indexNo ? <span className="font-mono font-bold text-[#ff6600]">({currentUser.indexNo})</span> : ''}
+              {t.footer.loggedInAs} <b className="text-slate-900 dark:text-white">{currentUser.name}</b>{' '}
+              {currentUser.indexNo ? <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">({currentUser.indexNo})</span> : ''}
             </span>
           </div>
 
-          <BrandSocialLinks t={t} variant="light" compact />
+          <BrandSocialLinks t={t} variant={theme === 'dark' ? 'dark' : 'light'} compact />
         </div>
       </footer>
     </div>
@@ -1129,10 +1235,19 @@ export default function App() {
 }
 
 // ---------------------------------------------------------------------------------
-// 1. MOODLE LOGIN & REGISTRATION PAGE
+// 1. MOODLE LOGIN & REGISTRATION PAGE (With Animated Maths Photo Slideshow)
 // ---------------------------------------------------------------------------------
-function MoodleLoginPage({ onLogin, lang, setLang, t }) {
+function MoodleLoginPage({ onLogin, lang, setLang, theme, toggleTheme, t }) {
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'register'
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  // Auto-advance maths hero slideshow every 5.5s
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % LOGIN_SLIDES.length);
+    }, 5500);
+    return () => clearInterval(timer);
+  }, []);
   
   // Login Form State
   const [identifier, setIdentifier] = useState('');
@@ -1205,27 +1320,44 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
 
   const displayLoginError = resolveError(loginError, t.login.loginFallbackError);
   const displayRegError = resolveError(regError, t.login.registerFallbackError);
+  const activeSlideMeta = (t.slides && t.slides[activeSlide]) || { tag: 'Combined Mathematics', caption: '' };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#f8fafc] via-[#fffaf4] to-[#f1f5f9] flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-[#ff6600] selection:text-white relative overflow-hidden">
+    <div className="min-h-screen bg-gradient-to-br from-[#eef2ff] via-[#f8fafc] to-[#ecfeff] dark:from-[#070b18] dark:via-[#0b1120] dark:to-[#0f172a] flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-indigo-600 selection:text-white relative overflow-hidden transition-colors">
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch relative z-10">
-        {/* LEFT COLUMN: Personal Brand & Lecturer Showcase (Desktop Editorial Card) */}
-        <div className="hidden lg:flex lg:col-span-6 bg-gradient-to-br from-[#0f172a] via-[#111827] to-[#1e293b] text-white rounded-3xl p-8 shadow-2xl border border-slate-800/80 flex-col justify-between relative overflow-hidden">
-          <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#ff6600]/20 blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-[#ff9900]/10 blur-3xl pointer-events-none" />
+        {/* LEFT COLUMN: Animated Combined Maths Photo Slideshow & Brand Showcase */}
+        <div className="hidden lg:flex lg:col-span-6 bg-[#0b1120] text-white rounded-3xl p-8 shadow-2xl border border-slate-800/80 flex-col justify-between relative overflow-hidden">
+          {/* Animated Crossfade + Ken Burns Photo Background */}
+          <div className="absolute inset-0 z-0 overflow-hidden">
+            {LOGIN_SLIDES.map((src, idx) => {
+              const isCurrent = idx === activeSlide;
+              return (
+                <img
+                  key={src}
+                  src={src}
+                  alt={t.slides?.[idx]?.tag || 'Combined Mathematics'}
+                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ease-in-out ${
+                    isCurrent ? 'opacity-100 animate-ken-burns' : 'opacity-0'
+                  }`}
+                />
+              );
+            })}
+            {/* Rich Academic Indigo Scrim so foreground stays razor-sharp */}
+            <div className="absolute inset-0 bg-gradient-to-b from-[#090f24]/88 via-[#0f172a]/72 to-[#090f24]/95" />
+          </div>
 
           <div className="relative z-10 space-y-6">
             {/* Top Brand Badge */}
-            <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
-              <span className="w-2 h-2 rounded-full bg-[#ff6600] animate-pulse" />
-              <span className="text-[11px] font-extrabold tracking-wide uppercase text-orange-200">
+            <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md">
+              <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+              <span className="text-[11px] font-extrabold tracking-wide uppercase text-sky-200">
                 {t.brand.badge}
               </span>
             </div>
 
             {/* Lecturer Portrait + Identity Card */}
-            <div className="flex items-center gap-5 bg-white/5 border border-white/10 rounded-3xl p-4 backdrop-blur-sm">
-              <div className="w-28 h-32 rounded-2xl overflow-hidden border-2 border-[#ff6600]/60 shadow-lg shrink-0 bg-slate-800">
+            <div className="flex items-center gap-5 bg-slate-950/45 border border-white/15 rounded-3xl p-4 backdrop-blur-md shadow-lg">
+              <div className="w-28 h-32 rounded-2xl overflow-hidden border-2 border-indigo-400/70 shadow-lg shrink-0 bg-slate-800">
                 <img
                   src={BRAND_INFO.heroPhoto}
                   alt={BRAND_INFO.lecturerName}
@@ -1233,14 +1365,14 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
                 />
               </div>
               <div className="min-w-0 space-y-1.5">
-                <span className="text-[10px] font-black uppercase tracking-widest text-[#ff9900]">
+                <span className="text-[10px] font-black uppercase tracking-widest text-sky-300">
                   {t.brand.conductedBy}
                 </span>
                 <h2 className="text-2xl font-black text-white tracking-tight leading-tight">
                   {BRAND_INFO.lecturerName}
                 </h2>
-                <div className="inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-200 bg-white/10 px-2.5 py-1 rounded-lg border border-white/10">
-                  <GraduationCap className="w-3.5 h-3.5 text-[#ff9900] shrink-0" />
+                <div className="inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-100 bg-white/10 px-2.5 py-1 rounded-lg border border-white/15">
+                  <GraduationCap className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                   <span>{BRAND_INFO.qualification}</span>
                 </div>
               </div>
@@ -1248,19 +1380,19 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
 
             {/* Brand Title & Tagline */}
             <div className="space-y-2.5">
-              <h1 className="text-3xl font-black tracking-tight text-white leading-tight">
-                {BRAND_INFO.brandName}<span className="text-[#ff6600]">.</span>
+              <h1 className="text-3xl font-black tracking-tight text-white leading-tight drop-shadow-sm">
+                {BRAND_INFO.brandName}<span className="text-sky-400">.</span>
               </h1>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                 {t.brand.tagline}
               </p>
             </div>
 
             {/* Key Portal Highlights */}
-            <ul className="space-y-2.5 text-xs text-slate-200">
+            <ul className="space-y-2.5 text-xs text-slate-100">
               {[t.brand.highlight1, t.brand.highlight2, t.brand.highlight3].map((item, idx) => (
                 <li key={idx} className="flex items-center space-x-2.5">
-                  <span className="w-5 h-5 rounded-full bg-[#ff6600] text-white flex items-center justify-center shrink-0">
+                  <span className="w-5 h-5 rounded-full bg-indigo-500 text-white flex items-center justify-center shrink-0 shadow-sm">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   </span>
                   <span className="font-semibold">{item}</span>
@@ -1269,70 +1401,113 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
             </ul>
           </div>
 
-          {/* Bottom Official Social & WhatsApp Strip */}
-          <div className="relative z-10 pt-6 mt-6 border-t border-white/10 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-orange-300">
-                {t.brand.connectHeading}
-              </span>
-              <span className="text-[11px] text-slate-400">{t.brand.whatsappHint}</span>
+          {/* Slide Caption + Controls + Official Social Strip */}
+          <div className="relative z-10 pt-5 mt-6 border-t border-white/15 space-y-4">
+            {/* Active Slide Pill & Clickable Dots */}
+            <div className="flex items-center justify-between gap-3 bg-slate-950/50 border border-white/15 backdrop-blur-md rounded-2xl px-3.5 py-2.5">
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-sky-300 block">
+                  {activeSlideMeta.tag}
+                </span>
+                <p className="text-[11px] text-slate-200 font-medium truncate">
+                  {activeSlideMeta.caption}
+                </p>
+              </div>
+              <div className="flex items-center space-x-1.5 shrink-0">
+                {LOGIN_SLIDES.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setActiveSlide(idx)}
+                    aria-label={`Slide ${idx + 1}`}
+                    className={`h-2 rounded-full transition-all cursor-pointer ${
+                      idx === activeSlide
+                        ? 'w-6 bg-sky-400'
+                        : 'w-2 bg-white/35 hover:bg-white/60'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
-            <BrandSocialLinks t={t} variant="dark" />
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-black uppercase tracking-wider text-sky-300">
+                  {t.brand.connectHeading}
+                </span>
+                <span className="text-[11px] text-slate-300">{t.brand.whatsappHint}</span>
+              </div>
+              <BrandSocialLinks t={t} variant="dark" />
+            </div>
           </div>
         </div>
 
         {/* RIGHT COLUMN: Auth Card (Login / New Student Registration) */}
-        <div className="lg:col-span-6 w-full max-w-md lg:max-w-none mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-xl p-6 sm:p-8 space-y-5 flex flex-col justify-center">
-          <div className="flex items-center justify-between -mt-1">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[#ff6600] bg-orange-50 border border-orange-200/80 px-3 py-1 rounded-full">
+        <div className="lg:col-span-6 w-full max-w-md lg:max-w-none mx-auto bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xl p-6 sm:p-8 space-y-5 flex flex-col justify-center transition-colors">
+          <div className="flex items-center justify-between gap-2 -mt-1">
+            <span className="text-[11px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-800 px-3 py-1 rounded-full">
               {BRAND_INFO.shortBrand}
             </span>
-            <LanguageToggle
-              lang={lang}
-              setLang={setLang}
-              fullLabels
-              title={t.nav.selectLanguage}
-            />
+            <div className="flex items-center space-x-2">
+              <ThemeToggle theme={theme} toggleTheme={toggleTheme} t={t} />
+              <LanguageToggle
+                lang={lang}
+                setLang={setLang}
+                fullLabels
+                title={t.nav.selectLanguage}
+              />
+            </div>
           </div>
 
-          {/* Compact Lecturer Identity Header (prominent on mobile, clean on desktop) */}
-          <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[#fffaf4] border border-orange-200/70 lg:hidden">
+          {/* Mobile-only Animated Maths Slideshow Banner + Lecturer Identity */}
+          <div className="lg:hidden relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 p-4 text-white min-h-[120px] flex items-center gap-3.5">
+            {LOGIN_SLIDES.map((src, idx) => (
+              <img
+                key={src}
+                src={src}
+                alt="Combined Maths"
+                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${
+                  idx === activeSlide ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+            ))}
+            <div className="absolute inset-0 bg-gradient-to-r from-[#090f24]/90 via-[#0f172a]/80 to-[#090f24]/75" />
             <img
               src={BRAND_INFO.heroPhoto}
               alt={BRAND_INFO.lecturerName}
-              className="w-14 h-14 rounded-2xl object-cover object-top ring-2 ring-[#ff6600]/40 shrink-0"
+              className="relative z-10 w-14 h-14 rounded-2xl object-cover object-top ring-2 ring-sky-400/60 shrink-0"
             />
-            <div className="min-w-0">
-              <span className="text-[10px] font-black uppercase tracking-wider text-[#ff6600] block">
+            <div className="relative z-10 min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-sky-300 block">
                 {t.brand.conductedBy}
               </span>
-              <h2 className="text-base font-black text-slate-900 leading-tight truncate">
+              <h2 className="text-base font-black text-white leading-tight truncate">
                 {BRAND_INFO.lecturerName}
               </h2>
-              <p className="text-[11px] text-slate-600 font-semibold leading-snug mt-0.5">
+              <p className="text-[11px] text-slate-200 font-semibold leading-snug mt-0.5">
                 {BRAND_INFO.qualification}
               </p>
             </div>
           </div>
 
           <div className="text-center lg:text-left space-y-1">
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              {t.login.title}<span className="text-[#ff6600]">.</span>
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+              {t.login.title}<span className="text-[#4f46e5] dark:text-indigo-400">.</span>
             </h1>
-            <p className="text-xs text-slate-500 leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
               {t.login.subtitle}
             </p>
           </div>
 
           {/* Segmented Tab Switcher */}
-          <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
+          <div className="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab('login')}
               className={`py-2 text-xs font-bold text-center rounded-lg transition cursor-pointer ${
                 activeTab === 'login'
-                  ? 'bg-white text-[#ff6600] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-900 text-[#4f46e5] dark:text-indigo-400 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
               }`}
             >
               {t.login.loginTab}
@@ -1342,8 +1517,8 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
               onClick={() => setActiveTab('register')}
               className={`py-2 text-xs font-bold text-center rounded-lg transition cursor-pointer ${
                 activeTab === 'register'
-                  ? 'bg-white text-[#ff6600] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-900 text-[#4f46e5] dark:text-indigo-400 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
               }`}
             >
               {t.login.registerTab}
@@ -1361,33 +1536,33 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
 
               <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.identifierLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.login.identifierLabel}</label>
                   <input
                     type="text"
                     required
                     placeholder={t.login.identifierPlaceholder}
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.passwordLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.login.passwordLabel}</label>
                   <input
                     type="password"
                     required
                     placeholder={t.login.passwordPlaceholder}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={isLoggingIn}
-                  className="w-full py-3 px-4 rounded-full bg-[#111827] hover:bg-[#ff6600] text-white font-bold text-xs sm:text-sm transition shadow-md hover:-translate-y-0.5 flex items-center justify-center space-x-2 cursor-pointer"
+                  className="w-full py-3 px-4 rounded-full bg-[#111827] hover:bg-[#4f46e5] text-white font-bold text-xs sm:text-sm transition shadow-md hover:-translate-y-0.5 flex items-center justify-center space-x-2 cursor-pointer"
                 >
                   {isLoggingIn ? (
                     <>
@@ -1412,75 +1587,75 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
               )}
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.fullNameLabel}</label>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.login.fullNameLabel}</label>
                 <input
                   type="text"
                   required
                   placeholder={t.login.fullNamePlaceholder}
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.indexNoLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.login.indexNoLabel}</label>
                   <input
                     type="text"
                     required
                     placeholder={t.login.indexNoPlaceholder}
                     value={regIndexNo}
                     onChange={(e) => setRegIndexNo(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm font-mono text-slate-900 placeholder:text-slate-400 transition"
+                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 transition"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.phoneLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.login.phoneLabel}</label>
                   <input
                     type="tel"
                     required
                     placeholder={t.login.phonePlaceholder}
                     value={regPhone}
                     onChange={(e) => setRegPhone(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.login.emailLabel}</label>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.login.emailLabel}</label>
                 <input
                   type="email"
                   required
                   placeholder={t.login.emailPlaceholder}
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.regPasswordLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.login.regPasswordLabel}</label>
                   <input
                     type="password"
                     required
                     placeholder={t.login.regPasswordPlaceholder}
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.login.confirmPasswordLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.login.confirmPasswordLabel}</label>
                   <input
                     type="password"
                     required
                     placeholder={t.login.confirmPasswordPlaceholder}
                     value={regConfirmPassword}
                     onChange={(e) => setRegConfirmPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 transition"
+                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition"
                   />
                 </div>
               </div>
@@ -1488,7 +1663,7 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
               <button
                 type="submit"
                 disabled={isRegistering}
-                className="w-full py-3 px-4 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs sm:text-sm transition shadow-md shadow-orange-500/25 hover:-translate-y-0.5 flex items-center justify-center space-x-2 cursor-pointer"
+                className="w-full py-3 px-4 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-xs sm:text-sm transition shadow-md shadow-indigo-500/25 hover:-translate-y-0.5 flex items-center justify-center space-x-2 cursor-pointer"
               >
                 {isRegistering ? (
                   <>
@@ -1503,8 +1678,8 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
           )}
 
           {/* Mobile-only Official Social & WhatsApp Links */}
-          <div className="lg:hidden pt-4 border-t border-slate-100 space-y-2">
-            <p className="text-[11px] font-bold text-slate-500">{t.brand.whatsappHint}</p>
+          <div className="lg:hidden pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t.brand.whatsappHint}</p>
             <BrandSocialLinks t={t} variant="light" compact />
           </div>
         </div>
@@ -1514,7 +1689,7 @@ function MoodleLoginPage({ onLogin, lang, setLang, t }) {
 }
 
 // ---------------------------------------------------------------------------------
-// 2. COURSES / PAPERS LIST VIEW (With Section Sidebar Navigation)
+// 2. PERSONAL ACADEMIC DASHBOARD & PAPERS LIST VIEW (Package A Redesign)
 // ---------------------------------------------------------------------------------
 function MoodleCoursesView({
   papers,
@@ -1530,12 +1705,68 @@ function MoodleCoursesView({
   onDeletePaper,
   onManageAccess,
   onOpenGrading,
+  onOpenProgress,
   onOpenAddPaperModal,
 }) {
-  const filteredPapers =
+  const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'TODO' | 'SUBMITTED' | 'GRADED'
+
+  const isStudent = currentUser.role === 'student';
+  const firstName = (currentUser.name || '').trim().split(/\s+/)[0] || currentUser.name;
+  const alCountdown = getAlExamCountdown();
+
+  // Compute student personal KPI metrics
+  const mySubmissions = isStudent
+    ? submissions.filter((s) => s.studentIndex === currentUser.indexNo)
+    : [];
+  const subByPaperId = new Map(mySubmissions.map((s) => [s.paperId, s]));
+
+  const pendingPapers = isStudent
+    ? papers.filter((p) => !subByPaperId.has(p.id) && !(isSubmissionLinkPaper(p) && isDeadlinePassed(p)))
+    : [];
+  const completedCount = isStudent ? papers.filter((p) => subByPaperId.has(p.id)).length : 0;
+  const gradedSubs = mySubmissions.filter((s) => s.marks !== null && s.marks !== undefined);
+  const gradedPcts = gradedSubs.map((s) => {
+    const p = papers.find((item) => item.id === s.paperId);
+    const total = p?.totalMarks || 100;
+    return Math.min(100, Math.max(0, Math.round((Number(s.marks) / total) * 100)));
+  });
+  const avgPct =
+    gradedPcts.length > 0
+      ? Math.round(gradedPcts.reduce((a, b) => a + b, 0) / gradedPcts.length)
+      : null;
+  const bestPct = gradedPcts.length > 0 ? Math.max(...gradedPcts) : null;
+
+  // Find nearest upcoming pending paper/submission link for Student Spotlight
+  const nextUpPaper = isStudent && pendingPapers.length > 0
+    ? [...pendingPapers].sort((a, b) => {
+        const aTime = a.dueDateUtc ? new Date(a.dueDateUtc).getTime() : Number.MAX_SAFE_INTEGER;
+        const bTime = b.dueDateUtc ? new Date(b.dueDateUtc).getTime() : Number.MAX_SAFE_INTEGER;
+        return aTime - bTime;
+      })[0]
+    : null;
+
+  // Teacher KPI metrics
+  const teacherNeedsGrading = !isStudent
+    ? submissions.filter((s) => s.marks === null || s.marks === undefined).length
+    : 0;
+  const teacherGradedCount = !isStudent
+    ? submissions.filter((s) => s.marks !== null && s.marks !== undefined).length
+    : 0;
+
+  const sectionPapers =
     selectedSection === 'ALL'
       ? papers
       : papers.filter((p) => getPaperSection(p) === selectedSection);
+
+  const filteredPapers = isStudent
+    ? sectionPapers.filter((p) => {
+        const sub = subByPaperId.get(p.id);
+        if (statusFilter === 'TODO') return !sub;
+        if (statusFilter === 'SUBMITTED') return Boolean(sub);
+        if (statusFilter === 'GRADED') return Boolean(sub && sub.marks !== null && sub.marks !== undefined);
+        return true;
+      })
+    : sectionPapers;
 
   const activeSectionLabel =
     selectedSection === 'ALL'
@@ -1549,51 +1780,53 @@ function MoodleCoursesView({
 
   return (
     <div className="space-y-6">
-      {/* Course Banner (CM with Hasitha Adikari Signature Orange Gradient Card) */}
-      <div className="relative rounded-3xl bg-gradient-to-r from-[#ff7a00] via-[#ff8c00] to-[#ffb800] p-6 sm:p-8 text-white overflow-hidden shadow-lg shadow-orange-500/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-        <div className="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/15 blur-2xl pointer-events-none" />
-        <div className="relative z-10 flex-1 min-w-0">
-          <span className="inline-block text-[10px] font-black uppercase tracking-widest bg-white/20 backdrop-blur-sm text-white px-3 py-1 rounded-full mb-2.5">
-            {t.common.courseFullTitle}
-          </span>
+      {/* Personal Academic Hero Banner (Deep Royal Indigo -> Cobalt -> Teal Gradient) */}
+      <div className="relative rounded-3xl bg-gradient-to-br from-[#0f172a] via-[#1e3a8a] to-[#0f766e] p-6 sm:p-7 text-white overflow-hidden shadow-xl shadow-indigo-950/15 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
+        <div className="absolute -right-14 -top-14 w-64 h-64 rounded-full bg-sky-400/15 blur-3xl pointer-events-none" />
+        <div className="absolute -left-12 -bottom-16 w-56 h-56 rounded-full bg-indigo-400/20 blur-3xl pointer-events-none" />
+
+        <div className="relative z-10 flex-1 min-w-0 space-y-2">
+          <div className="inline-flex items-center space-x-2 text-[10px] font-black uppercase tracking-widest bg-white/12 backdrop-blur-sm border border-white/15 text-sky-200 px-3 py-1 rounded-full">
+            <Sparkles className="w-3 h-3 text-amber-300" />
+            <span>{t.common.courseFullTitle}</span>
+          </div>
           <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-white tracking-tight leading-tight">
-            {t.courses.bannerHeading}
+            {isStudent ? t.dashboard.welcomeBack(firstName) : t.dashboard.teacherWelcome(firstName)}
           </h2>
-          <p className="text-xs sm:text-sm text-white/90 mt-1.5 max-w-2xl leading-relaxed font-normal">
-            {t.courses.bannerDesc}
+          <p className="text-xs sm:text-sm text-blue-100/90 max-w-2xl leading-relaxed font-normal">
+            {isStudent ? t.dashboard.studentSubtitle : t.dashboard.teacherSubtitle}
           </p>
         </div>
 
-        <div className="relative z-10 flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-3 shrink-0 w-full md:w-auto">
-          {/* Lecturer Identity Badge */}
-          <div className="flex items-center space-x-3 bg-white/15 backdrop-blur-md border border-white/25 rounded-2xl px-3.5 py-2.5 shadow-sm">
-            <img
-              src={BRAND_INFO.avatarPhoto}
-              alt={BRAND_INFO.lecturerName}
-              className="w-11 h-11 rounded-xl object-cover object-top ring-2 ring-white/60 shrink-0"
-            />
-            <div className="min-w-0 text-left">
-              <span className="text-xs font-black text-white block leading-tight truncate">
-                {BRAND_INFO.lecturerName}
-              </span>
-              <span className="text-[10px] font-semibold text-white/90 block leading-snug">
-                {BRAND_INFO.qualification}
-              </span>
+        <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0 w-full lg:w-auto">
+          {isStudent ? (
+            /* A/L Exam Countdown Card */
+            <div className="flex items-center justify-between sm:justify-start gap-4 bg-white/12 backdrop-blur-md border border-white/20 rounded-2xl px-4 py-3 shadow-sm">
+              <div className="w-11 h-11 rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center shrink-0">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <span className="text-[10px] font-black uppercase tracking-wider text-sky-200 block">
+                  {t.dashboard.examCountdownLabel(alCountdown.targetYear)}
+                </span>
+                <span className="text-xl font-black font-mono text-white leading-tight block">
+                  {t.dashboard.daysLeft(alCountdown.daysLeft)}
+                </span>
+                <span className="text-[10px] text-blue-100/80 block">{t.dashboard.keepPushing}</span>
+              </div>
             </div>
-          </div>
-
-          {currentUser.role === 'teacher' && (
+          ) : (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => onOpenAddPaperModal('SUBMISSION_LINK')}
-                className="flex items-center justify-center space-x-2 px-4 py-2.5 rounded-full bg-[#111827] hover:bg-slate-800 text-white font-black text-xs sm:text-sm transition shrink-0 shadow-md cursor-pointer"
+                className="flex items-center justify-center space-x-2 px-4 py-2.5 rounded-full bg-teal-500 hover:bg-teal-400 text-white font-black text-xs sm:text-sm transition shrink-0 shadow-md cursor-pointer"
               >
                 <UploadCloud className="w-4 h-4" />
                 <span>{t.courses.openSubmissionLinkBtn}</span>
               </button>
               <button
                 onClick={() => onOpenAddPaperModal('TIMED_EXAM')}
-                className="flex items-center justify-center space-x-2 px-5 py-2.5 rounded-full bg-white hover:bg-orange-50 text-[#ff6600] font-black text-xs sm:text-sm transition shrink-0 shadow-md cursor-pointer"
+                className="flex items-center justify-center space-x-2 px-5 py-2.5 rounded-full bg-white hover:bg-indigo-50 text-indigo-700 font-black text-xs sm:text-sm transition shrink-0 shadow-md cursor-pointer"
               >
                 <PlusCircle className="w-4 h-4" />
                 <span>{t.courses.addExamPaperBtn}</span>
@@ -1603,19 +1836,167 @@ function MoodleCoursesView({
         </div>
       </div>
 
+      {/* 4 KPI Stat Cards */}
+      {isStudent ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-2 transition-colors">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t.dashboard.statPending}</span>
+              <span className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Clock className="w-4 h-4" />
+              </span>
+            </div>
+            <div>
+              <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">{pendingPapers.length}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t.dashboard.statPendingSub(pendingPapers.length)}</div>
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-2 transition-colors">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t.dashboard.statCompleted}</span>
+              <span className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <CheckSquare className="w-4 h-4" />
+              </span>
+            </div>
+            <div>
+              <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">{completedCount}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t.dashboard.statCompletedSub(completedCount, papers.length)}</div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenProgress?.()}
+            className="text-left bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-600 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-2 transition cursor-pointer group"
+          >
+            <div className="flex items-center justify-between w-full">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">{t.dashboard.statAverage}</span>
+              <span className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <TrendingUp className="w-4 h-4" />
+              </span>
+            </div>
+            <div>
+              <div className="text-2xl font-black font-mono text-indigo-600 dark:text-indigo-400">{avgPct !== null ? `${avgPct}%` : '-'}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t.dashboard.statAverageSub(gradedPcts.length)}</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenProgress?.()}
+            className="text-left bg-white dark:bg-slate-900 hover:border-teal-400 dark:hover:border-teal-600 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-2 transition cursor-pointer group"
+          >
+            <div className="flex items-center justify-between w-full">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition">{t.dashboard.statBest}</span>
+              <span className="w-8 h-8 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+                <Award className="w-4 h-4" />
+              </span>
+            </div>
+            <div>
+              <div className="text-2xl font-black font-mono text-teal-600 dark:text-teal-400">{bestPct !== null ? `${bestPct}%` : '-'}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t.dashboard.statBestSub}</div>
+            </div>
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t.dashboard.teacherStatPapers}</div>
+              <div className="text-2xl font-black font-mono text-slate-900 dark:text-white mt-0.5">{papers.length}</div>
+            </div>
+            <span className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <FileText className="w-5 h-5" />
+            </span>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t.dashboard.teacherStatStudents}</div>
+              <div className="text-2xl font-black font-mono text-slate-900 dark:text-white mt-0.5">{students.length}</div>
+            </div>
+            <span className="w-10 h-10 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </span>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t.dashboard.teacherStatNeedsGrade}</div>
+              <div className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-0.5">{teacherNeedsGrading}</div>
+            </div>
+            <span className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5" />
+            </span>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{t.dashboard.teacherStatGraded}</div>
+              <div className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">{teacherGradedCount}</div>
+            </div>
+            <span className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Student Next Deadline Spotlight Strip */}
+      {isStudent && nextUpPaper && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200/80 dark:border-indigo-800/70 p-4 sm:px-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center space-x-3.5 min-w-0">
+            <span className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+              isSubmissionLinkPaper(nextUpPaper)
+                ? 'bg-teal-50 dark:bg-teal-950 text-teal-600 dark:text-teal-400 border border-teal-200 dark:border-teal-800'
+                : 'bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800'
+            }`}>
+              {isSubmissionLinkPaper(nextUpPaper) ? <UploadCloud className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center space-x-2 flex-wrap">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                  {t.dashboard.nextUpBadge}
+                </span>
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                  {t.courses.dueLabel} {nextUpPaper.dueDate}
+                </span>
+              </div>
+              <div className="font-extrabold text-sm text-slate-900 dark:text-white truncate mt-1">
+                {nextUpPaper.title}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSelectPaper(nextUpPaper.id)}
+            className={`px-4 py-2 rounded-full text-xs font-bold text-white transition shadow-sm flex items-center space-x-1.5 shrink-0 cursor-pointer ${
+              isSubmissionLinkPaper(nextUpPaper)
+                ? 'bg-teal-600 hover:bg-teal-700'
+                : 'bg-indigo-600 hover:bg-indigo-700'
+            }`}
+          >
+            <span>{isSubmissionLinkPaper(nextUpPaper) ? t.dashboard.nextUpCtaUpload : t.dashboard.nextUpCtaExam}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Sidebar + Papers Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Sidebar: Class Sections + Teacher Storage Indicator */}
         <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-24">
-        <aside className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
-          <div className="p-4 sm:px-5 border-b border-slate-100 bg-[#fffaf4]/70 flex items-center justify-between">
-            <h3 className="font-black text-sm text-slate-900 flex items-center space-x-2.5">
-              <span className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shrink-0">
+        <aside className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden transition-colors">
+          <div className="p-4 sm:px-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between">
+            <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center space-x-2.5">
+              <span className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                 <Layers className="w-4 h-4" />
               </span>
               <span>{t.sections.sidebarTitle}</span>
             </h3>
-            <span className="text-[11px] font-black font-mono px-2.5 py-0.5 rounded-full bg-orange-50 text-[#ff6600] border border-orange-200/80">
+            <span className="text-[11px] font-black font-mono px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-[#4f46e5] dark:text-indigo-400 border border-indigo-200/80 dark:border-indigo-800/70">
               {PAPER_SECTIONS.length}
             </span>
           </div>
@@ -1630,8 +2011,8 @@ function MoodleCoursesView({
               onClick={() => onSelectSection('ALL')}
               className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-bold transition border text-left col-span-2 sm:col-span-3 lg:col-span-1 cursor-pointer ${
                 selectedSection === 'ALL'
-                  ? 'bg-[#ff6600] text-white border-transparent shadow-md shadow-orange-500/20'
-                  : 'text-slate-600 border-transparent hover:bg-orange-50/60 hover:text-slate-900'
+                  ? 'bg-[#4f46e5] text-white border-transparent shadow-md shadow-indigo-500/20'
+                  : 'text-slate-600 dark:text-slate-300 border-transparent hover:bg-indigo-50/60 dark:bg-indigo-950/40 hover:text-slate-900'
               }`}
             >
               <span className="flex items-center space-x-2.5 min-w-0">
@@ -1646,14 +2027,14 @@ function MoodleCoursesView({
                 className={`ml-2 px-2 py-0.5 rounded-full font-mono text-[11px] shrink-0 ${
                   selectedSection === 'ALL'
                     ? 'bg-white/25 text-white'
-                    : 'bg-slate-100 text-slate-600'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                 }`}
               >
                 {papers.length}
               </span>
             </button>
 
-            <div className="hidden lg:block my-1.5 border-t border-slate-100" />
+            <div className="hidden lg:block my-1.5 border-t border-slate-100 dark:border-slate-800" />
 
             {/* 6 Individual Sections */}
             {PAPER_SECTIONS.map((sec) => {
@@ -1669,8 +2050,8 @@ function MoodleCoursesView({
                   onClick={() => onSelectSection(sec)}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-bold transition border text-left cursor-pointer ${
                     isSelected
-                      ? 'bg-[#ff6600] text-white border-transparent shadow-md shadow-orange-500/20'
-                      : 'text-slate-600 border-transparent hover:bg-orange-50/60 hover:text-slate-900'
+                      ? 'bg-[#4f46e5] text-white border-transparent shadow-md shadow-indigo-500/20'
+                      : 'text-slate-600 dark:text-slate-300 border-transparent hover:bg-indigo-50/60 dark:bg-indigo-950/40 hover:text-slate-900'
                   }`}
                 >
                   <span className="flex items-center space-x-2.5 min-w-0">
@@ -1686,8 +2067,8 @@ function MoodleCoursesView({
                       isSelected
                         ? 'bg-white/25 text-white'
                         : count > 0
-                        ? 'bg-orange-50 text-[#ff6600]'
-                        : 'bg-slate-100 text-slate-400'
+                        ? 'bg-indigo-50 dark:bg-indigo-950/60 text-[#4f46e5] dark:text-indigo-400'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
                     }`}
                   >
                     {count}
@@ -1715,10 +2096,10 @@ function MoodleCoursesView({
               : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
           return (
-            <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
-              <div className="p-4 sm:px-5 border-b border-slate-100 bg-[#fffaf4]/70 flex items-center justify-between gap-2">
-                <h3 className="font-black text-sm text-slate-900 flex items-center space-x-2.5">
-                  <span className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shrink-0">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
+              <div className="p-4 sm:px-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+                <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center space-x-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 text-[#4f46e5] dark:text-indigo-400 flex items-center justify-center shrink-0">
                     <HardDrive className="w-4 h-4" />
                   </span>
                   <span>{t.storage.title}</span>
@@ -1727,7 +2108,7 @@ function MoodleCoursesView({
                   type="button"
                   onClick={() => onRefreshStorage?.()}
                   title={t.storage.refreshTitle}
-                  className="p-1.5 rounded-full hover:bg-orange-100/70 text-slate-500 hover:text-[#ff6600] transition cursor-pointer"
+                  className="p-1.5 rounded-full hover:bg-indigo-100/70 dark:bg-indigo-900/50 text-slate-500 dark:text-slate-400 hover:text-[#4f46e5] transition cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                 </button>
@@ -1735,7 +2116,7 @@ function MoodleCoursesView({
 
               <div className="p-4 sm:px-5 space-y-3 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-black font-mono text-slate-900 text-sm">
+                  <span className="font-black font-mono text-slate-900 dark:text-white text-sm">
                     {t.storage.usedOf(storageSummary.usedMb, storageSummary.limitMb)}
                   </span>
                   <span className={`text-[11px] font-black font-mono px-2.5 py-0.5 rounded-full border ${badgeClass}`}>
@@ -1744,7 +2125,7 @@ function MoodleCoursesView({
                 </div>
 
                 {/* Progress Bar */}
-                <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${barClass}`}
                     style={{ width: `${Math.min(100, Math.max(pct, storageSummary.totalFiles > 0 ? 2 : 0))}%` }}
@@ -1753,14 +2134,14 @@ function MoodleCoursesView({
 
                 {/* Breakdown: Papers vs Student Answers */}
                 <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
-                    <div className="text-[10px] font-bold text-slate-500">{t.storage.papersLabel}</div>
-                    <div className="font-black font-mono text-slate-900 mt-0.5">{storageSummary.papersMb} MB</div>
+                  <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{t.storage.papersLabel}</div>
+                    <div className="font-black font-mono text-slate-900 dark:text-white mt-0.5">{storageSummary.papersMb} MB</div>
                     <div className="text-[10px] text-slate-400">{t.storage.filesCount(storageSummary.papersCount)}</div>
                   </div>
-                  <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
-                    <div className="text-[10px] font-bold text-slate-500">{t.storage.answersLabel}</div>
-                    <div className="font-black font-mono text-slate-900 mt-0.5">{storageSummary.submissionsMb} MB</div>
+                  <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{t.storage.answersLabel}</div>
+                    <div className="font-black font-mono text-slate-900 dark:text-white mt-0.5">{storageSummary.submissionsMb} MB</div>
                     <div className="text-[10px] text-slate-400">{t.storage.filesCount(storageSummary.submissionsCount)}</div>
                   </div>
                 </div>
@@ -1781,31 +2162,58 @@ function MoodleCoursesView({
         </div>
 
         {/* Right Content: Filtered Papers Table */}
-        <section className="lg:col-span-8 bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
-          <div className="p-4 sm:px-6 border-b border-slate-100 bg-[#fffaf4]/70 flex items-center justify-between gap-3 flex-wrap">
-            <h3 className="font-black text-sm sm:text-base text-slate-900 flex items-center space-x-2.5">
-              <span className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shrink-0">
-                <ActiveHeaderIcon className="w-4 h-4" />
+        <section className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden transition-colors">
+          <div className="p-4 sm:px-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h3 className="font-black text-sm sm:text-base text-slate-900 dark:text-white flex items-center space-x-2.5">
+                <span className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <ActiveHeaderIcon className="w-4 h-4" />
+                </span>
+                <span>{activeSectionLabel}</span>
+              </h3>
+              <span className="text-xs text-indigo-600 dark:text-indigo-400 font-black font-mono px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-800">
+                {t.courses.papersActive(filteredPapers.length)}
               </span>
-              <span>{activeSectionLabel}</span>
-            </h3>
-            <span className="text-xs text-[#ff6600] font-black font-mono px-3 py-1 rounded-full bg-orange-50 border border-orange-200/80">
-              {t.courses.papersActive(filteredPapers.length)}
-            </span>
+            </div>
+
+            {/* Student Status Filter Pills (All | To Do | Submitted | Graded) */}
+            {isStudent && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { key: 'ALL', label: t.dashboard.filterAll },
+                  { key: 'TODO', label: t.dashboard.filterTodo },
+                  { key: 'SUBMITTED', label: t.dashboard.filterSubmitted },
+                  { key: 'GRADED', label: t.dashboard.filterGraded },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                      statusFilter === tab.key
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-600'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {filteredPapers.length === 0 ? (
             <div className="p-12 md:p-16 text-center space-y-4">
-              <div className="w-16 h-16 rounded-2xl bg-orange-50 border border-orange-200/80 text-[#ff6600] mx-auto flex items-center justify-center shadow-xs">
+              <div className="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 text-[#4f46e5] dark:text-indigo-400 mx-auto flex items-center justify-center shadow-xs">
                 <ActiveHeaderIcon className="w-7 h-7" />
               </div>
               <div>
-                <h4 className="font-black text-base text-slate-900">
+                <h4 className="font-black text-base text-slate-900 dark:text-white">
                   {selectedSection === 'ALL'
                     ? t.courses.emptyTitle
                     : t.courses.emptyInSectionTitle(activeSectionLabel)}
                 </h4>
-                <p className="text-xs text-slate-500 mt-1.5 max-w-md mx-auto leading-relaxed">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-md mx-auto leading-relaxed">
                   {selectedSection === 'ALL'
                     ? currentUser.role === 'teacher'
                       ? t.courses.emptyTeacherDesc
@@ -1826,7 +2234,7 @@ function MoodleCoursesView({
                   </button>
                   <button
                     onClick={() => onOpenAddPaperModal('TIMED_EXAM')}
-                    className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs transition shadow-md shadow-orange-500/25 cursor-pointer"
+                    className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-xs transition shadow-md shadow-indigo-500/25 cursor-pointer"
                   >
                     <PlusCircle className="w-4 h-4" />
                     <span>{t.courses.addModelPaperBtn}</span>
@@ -1835,7 +2243,7 @@ function MoodleCoursesView({
               )}
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredPapers.map((paper) => {
                 const studentSub = submissions.find(
                   (s) => s.paperId === paper.id && s.studentIndex === currentUser.indexNo
@@ -1843,7 +2251,7 @@ function MoodleCoursesView({
                 const secKey = getPaperSection(paper);
                 const secBadgeStyle =
                   SECTION_STYLES[secKey]?.badgeClass ||
-                  'bg-slate-100 text-slate-700 border-slate-200';
+                  'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
                 const secLabel = t.sections.items[secKey] || secKey;
                 const visInfo = currentUser.role === 'teacher' ? getVisibilityDisplay(paper, students, t) : null;
                 const isSubLink = isSubmissionLinkPaper(paper);
@@ -1852,7 +2260,7 @@ function MoodleCoursesView({
                 return (
                   <div
                     key={paper.id}
-                    className="p-5 md:px-6 hover:bg-orange-50/30 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4 group"
+                    className="p-5 md:px-6 hover:bg-indigo-50/40 dark:bg-slate-800/50 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4 group"
                   >
                     <div
                       className="flex items-start space-x-3.5 cursor-pointer flex-1 min-w-0"
@@ -1861,14 +2269,14 @@ function MoodleCoursesView({
                       <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-all ${
                         isSubLink
                           ? 'bg-teal-50 border-teal-200/80 text-teal-600 group-hover:bg-teal-600 group-hover:text-white'
-                          : 'bg-orange-50 border-orange-200/80 text-[#ff6600] group-hover:bg-[#ff6600] group-hover:text-white'
+                          : 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200/80 dark:border-indigo-800/70 text-[#4f46e5] dark:text-indigo-400 group-hover:bg-[#4f46e5] group-hover:text-white'
                       }`}>
                         {isSubLink ? <UploadCloud className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
                       </div>
                       <div className="min-w-0">
-                        <h4 className="font-extrabold text-sm sm:text-base text-slate-900 group-hover:text-[#ff6600] transition-colors flex items-center gap-2 flex-wrap">
+                        <h4 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white group-hover:text-[#4f46e5] transition-colors flex items-center gap-2 flex-wrap">
                           <span>{paper.title}</span>
-                          <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                          <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                             {paper.code}
                           </span>
                           {isSubLink && (
@@ -1891,8 +2299,8 @@ function MoodleCoursesView({
                               }}
                               className={`inline-flex items-center space-x-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border transition ${
                                 visInfo.isSelected
-                                  ? 'bg-orange-50 text-[#ff6600] border-orange-200 hover:bg-orange-100'
-                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-[#4f46e5] dark:text-indigo-400 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:bg-indigo-900/50'
+                                  : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
                               }`}
                             >
                               {visInfo.isSelected ? (
@@ -1904,22 +2312,22 @@ function MoodleCoursesView({
                             </span>
                           )}
                         </h4>
-                        <p className="text-xs text-slate-500 mt-1 line-clamp-1">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-1">
                           {paper.instructions}
                         </p>
-                        <div className="flex items-center space-x-3 text-[11px] text-slate-500 mt-2 flex-wrap gap-y-1">
+                        <div className="flex items-center space-x-3 text-[11px] text-slate-500 dark:text-slate-400 mt-2 flex-wrap gap-y-1">
                           {!isSubLink && (
                             <>
                               <span>
                                 {t.courses.durationLabel}{' '}
-                                <b className="text-slate-900 font-mono">
+                                <b className="text-slate-900 dark:text-white font-mono">
                                   {t.common.minsUnit(paper.durationMinutes)}
                                 </b>
                               </span>
                               <span className="text-slate-300">&bull;</span>
                               <span>
                                 {t.courses.graceLabel}{' '}
-                                <b className="text-slate-900 font-mono">
+                                <b className="text-slate-900 dark:text-white font-mono">
                                   +{t.common.minsUnit(paper.gracePeriodMinutes)}
                                 </b>
                               </span>
@@ -1927,7 +2335,7 @@ function MoodleCoursesView({
                             </>
                           )}
                           <span>
-                            {t.courses.dueLabel} <b className={linkClosed ? 'text-red-600' : 'text-slate-800'}>{paper.dueDate}</b>
+                            {t.courses.dueLabel} <b className={linkClosed ? 'text-red-600' : 'text-slate-800 dark:text-slate-100'}>{paper.dueDate}</b>
                           </span>
                           {linkClosed && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
@@ -1965,7 +2373,7 @@ function MoodleCoursesView({
                         ) : (
                           <button
                             onClick={() => onSelectPaper(paper.id)}
-                            className="text-xs font-bold px-4 py-2 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white transition shadow-md shadow-orange-500/20 flex items-center space-x-1.5 cursor-pointer"
+                            className="text-xs font-bold px-4 py-2 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white transition shadow-md shadow-indigo-500/20 flex items-center space-x-1.5 cursor-pointer"
                           >
                             <span>{t.courses.startExamBtn}</span>
                             <ChevronRight className="w-3.5 h-3.5" />
@@ -1979,14 +2387,14 @@ function MoodleCoursesView({
                               onManageAccess?.(paper);
                             }}
                             title={t.courses.manageAccessTitle}
-                            className="inline-flex items-center space-x-1 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-full border border-slate-200 transition cursor-pointer"
+                            className="inline-flex items-center space-x-1 text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-2 rounded-full border border-slate-200 dark:border-slate-700 transition cursor-pointer"
                           >
-                            <UserCheck className="w-3.5 h-3.5 text-[#ff6600]" />
+                            <UserCheck className="w-3.5 h-3.5 text-[#4f46e5] dark:text-indigo-400" />
                             <span>{t.courses.manageAccessBtn}</span>
                           </button>
                           <button
                             onClick={() => onOpenGrading(paper.id)}
-                            className="text-xs font-bold text-[#ff6600] bg-orange-50 hover:bg-[#ff6600] hover:text-white px-4 py-2 rounded-full border border-orange-200 transition cursor-pointer"
+                            className="text-xs font-bold text-[#4f46e5] dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-[#4f46e5] hover:text-white px-4 py-2 rounded-full border border-indigo-200 dark:border-indigo-800 transition cursor-pointer"
                           >
                             {t.courses.submissionsAndGradeBtn}
                           </button>
@@ -2190,16 +2598,16 @@ function MoodleExamAssignmentView({
   return (
     <div className="space-y-5">
       {/* Breadcrumbs */}
-      <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+      <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
         <div className="flex items-center space-x-2 flex-wrap">
-          <button onClick={onBack} className="hover:text-[#ff6600] transition cursor-pointer">{t.common.courseFullTitle}</button>
+          <button onClick={onBack} className="hover:text-[#4f46e5] transition cursor-pointer">{t.common.courseFullTitle}</button>
           <span className="text-slate-300">&gt;</span>
-          <button onClick={onBack} className="hover:text-[#ff6600] transition font-mono">{paper.code}</button>
+          <button onClick={onBack} className="hover:text-[#4f46e5] transition font-mono">{paper.code}</button>
           <span className="text-slate-300">&gt;</span>
-          <span className="text-slate-900 font-extrabold">{paper.title}</span>
+          <span className="text-slate-900 dark:text-white font-extrabold">{paper.title}</span>
         </div>
 
-        <button onClick={onBack} className="text-[#ff6600] hover:underline flex items-center space-x-1 cursor-pointer">
+        <button onClick={onBack} className="text-[#4f46e5] dark:text-indigo-400 hover:underline flex items-center space-x-1 cursor-pointer">
           <span>&larr; {t.assignment.backToPapers}</span>
         </button>
       </div>
@@ -2209,7 +2617,7 @@ function MoodleExamAssignmentView({
         <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
           isSubLink
             ? 'bg-teal-50 border-teal-200/80 text-teal-600'
-            : 'bg-orange-50 border-orange-200/80 text-[#ff6600]'
+            : 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200/80 dark:border-indigo-800/70 text-[#4f46e5] dark:text-indigo-400'
         }`}>
           {isSubLink ? <UploadCloud className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
         </div>
@@ -2219,7 +2627,7 @@ function MoodleExamAssignmentView({
               <span>{t.courses.submissionLinkBadge}</span>
             </span>
           )}
-          <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">
+          <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
             {paper.title}
           </h1>
         </div>
@@ -2232,7 +2640,7 @@ function MoodleExamAssignmentView({
             ? 'bg-red-50 border-red-200 text-red-900'
             : isWritingOver
             ? 'bg-amber-50 border-amber-300 text-amber-950 animate-pulse shadow-amber-500/15'
-            : 'bg-gradient-to-r from-[#111827] to-[#1e293b] border-[#ff6600]/60 text-white shadow-orange-500/10'
+            : 'bg-gradient-to-r from-[#111827] to-[#1e293b] border-[#4f46e5]/60 text-white shadow-indigo-500/10'
         }`}>
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center space-x-3.5 w-full sm:w-auto">
@@ -2241,7 +2649,7 @@ function MoodleExamAssignmentView({
                   ? 'bg-red-100 border-red-200 text-red-600' 
                   : isWritingOver 
                   ? 'bg-amber-100 border-amber-300 text-amber-700' 
-                  : 'bg-[#ff6600] border-[#ff6600] text-white shadow-md shadow-orange-500/30'
+                  : 'bg-[#4f46e5] border-[#4f46e5] text-white shadow-md shadow-indigo-500/30'
               }`}>
                 <Clock className="w-6 h-6" />
               </div>
@@ -2268,7 +2676,7 @@ function MoodleExamAssignmentView({
                 activeSession.tabSwitches > 0 
                   ? 'bg-red-100 border border-red-200 text-red-700' 
                   : isHardExpired || isWritingOver
-                  ? 'bg-white border border-slate-200 text-slate-700'
+                  ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                   : 'bg-white/10 border border-white/15 text-slate-200'
               }`}>
                 {t.assignment.tabSwitches(activeSession.tabSwitches || 0)}
@@ -2277,7 +2685,7 @@ function MoodleExamAssignmentView({
               <button
                 onClick={onCancelExam}
                 className={`hover:underline text-xs font-bold cursor-pointer ${
-                  isHardExpired || isWritingOver ? 'text-red-600' : 'text-orange-300 hover:text-orange-200'
+                  isHardExpired || isWritingOver ? 'text-red-600' : 'text-sky-300 hover:text-sky-200'
                 }`}
               >
                 {t.assignment.abandonExam}
@@ -2288,29 +2696,29 @@ function MoodleExamAssignmentView({
       )}
 
       {/* Main Card */}
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] p-6 md:p-8 space-y-6">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.03)] p-6 md:p-8 space-y-6">
         
         {/* Meta Info */}
-        <div className="text-xs text-slate-500 space-y-2 pb-5 border-b border-slate-100">
+        <div className="text-xs text-slate-500 dark:text-slate-400 space-y-2 pb-5 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <b className="text-slate-700">{t.sections.sectionLabel}</b>{' '}
+            <b className="text-slate-700 dark:text-slate-300">{t.sections.sectionLabel}</b>{' '}
             <span className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-              SECTION_STYLES[getPaperSection(paper)]?.badgeClass || 'bg-slate-100 text-slate-700 border-slate-200'
+              SECTION_STYLES[getPaperSection(paper)]?.badgeClass || 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
             }`}>
               {t.sections.items[getPaperSection(paper)] || getPaperSection(paper)}
             </span>
           </div>
-          <div><b className="text-slate-700">{t.assignment.openedLabel}</b> <span className="text-slate-900 font-medium">{paper.openedDate}</span></div>
-          <div><b className="text-slate-700">{t.assignment.dueLabel}</b> <span className={`font-medium ${deadlinePassed ? 'text-red-600 font-bold' : 'text-slate-900'}`}>{paper.dueDate}</span></div>
+          <div><b className="text-slate-700 dark:text-slate-300">{t.assignment.openedLabel}</b> <span className="text-slate-900 dark:text-white font-medium">{paper.openedDate}</span></div>
+          <div><b className="text-slate-700 dark:text-slate-300">{t.assignment.dueLabel}</b> <span className={`font-medium ${deadlinePassed ? 'text-red-600 font-bold' : 'text-slate-900 dark:text-white'}`}>{paper.dueDate}</span></div>
           {!isSubLink && (
-            <div className="text-[#ff6600]">
-              <b>{t.assignment.strictTimeLabel}</b> <span className="font-mono font-bold text-slate-900">{t.assignment.strictTimeValue(paper.durationMinutes, paper.gracePeriodMinutes)}</span>
+            <div className="text-[#4f46e5] dark:text-indigo-400">
+              <b>{t.assignment.strictTimeLabel}</b> <span className="font-mono font-bold text-slate-900 dark:text-white">{t.assignment.strictTimeValue(paper.durationMinutes, paper.gracePeriodMinutes)}</span>
             </div>
           )}
         </div>
 
         {/* Instructions */}
-        <div className="text-xs text-slate-700 leading-relaxed bg-[#f8f8f6] p-4 rounded-2xl border border-slate-200/70">
+        <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-700/80">
           {paper.instructions}
         </div>
 
@@ -2321,17 +2729,17 @@ function MoodleExamAssignmentView({
           (() => {
             const visInfo = getVisibilityDisplay(paper, students, t);
             return (
-              <div className="pt-4 border-t border-slate-100 space-y-4">
-                <h3 className="font-black text-base text-slate-900 tracking-tight">{t.assignment.gradingSummaryTitle}</h3>
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+                <h3 className="font-black text-base text-slate-900 dark:text-white tracking-tight">{t.assignment.gradingSummaryTitle}</h3>
                 
-                <div className="border border-slate-100 rounded-2xl overflow-hidden text-xs">
-                  <div className="grid grid-cols-2 p-3.5 bg-slate-50/80 border-b border-slate-100 items-start gap-2">
-                    <span className="font-bold text-slate-500">{t.visibility.assignedLabel}</span>
+                <div className="border border-slate-100 dark:border-slate-800 rounded-2xl overflow-hidden text-xs">
+                  <div className="grid grid-cols-2 p-3.5 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 items-start gap-2">
+                    <span className="font-bold text-slate-500 dark:text-slate-400">{t.visibility.assignedLabel}</span>
                     <div className="space-y-1.5">
                       <span className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                         visInfo.isSelected
-                          ? 'bg-orange-50 text-[#ff6600] border-orange-200'
-                          : 'bg-slate-100 text-slate-700 border-slate-200'
+                          ? 'bg-indigo-50 dark:bg-indigo-950/60 text-[#4f46e5] dark:text-indigo-400 border-indigo-200 dark:border-indigo-800'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                       }`}>
                         {visInfo.isSelected ? <UserCheck className="w-3 h-3" /> : <Users className="w-3 h-3" />}
                         <span>{visInfo.isSelected ? t.visibility.badgeSelectedCount(visInfo.count) : t.visibility.badgeAll}</span>
@@ -2339,7 +2747,7 @@ function MoodleExamAssignmentView({
                       {visInfo.isSelected && visInfo.fullNames.length > 0 && (
                         <div className="flex flex-wrap gap-1 pt-0.5">
                           {visInfo.fullNames.map((n, idx) => (
-                            <span key={idx} className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-700">
+                            <span key={idx} className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
                               {n}
                             </span>
                           ))}
@@ -2347,20 +2755,20 @@ function MoodleExamAssignmentView({
                       )}
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 p-3.5 bg-white border-b border-slate-100">
-                    <span className="font-bold text-slate-500">
+                  <div className="grid grid-cols-2 p-3.5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
+                    <span className="font-bold text-slate-500 dark:text-slate-400">
                       {isSubLink ? t.submissionLink.typeRowLabel : t.assignment.submittedLabel}
                     </span>
                     <span className={`font-bold ${isSubLink ? 'text-teal-700' : 'text-emerald-600 font-mono'}`}>
                       {isSubLink ? t.submissionLink.typeRowValue : t.assignment.submittedValue}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 p-3.5 bg-slate-50/80">
-                    <span className="font-bold text-slate-500">
+                  <div className="grid grid-cols-2 p-3.5 bg-slate-50/80 dark:bg-slate-800/60">
+                    <span className="font-bold text-slate-500 dark:text-slate-400">
                       {isSubLink ? t.submissionLink.deadlineRowLabel : t.assignment.questionPaperPdfLabel}
                     </span>
                     {isSubLink ? (
-                      <span className={`font-bold ${deadlinePassed ? 'text-red-600' : 'text-slate-900'}`}>
+                      <span className={`font-bold ${deadlinePassed ? 'text-red-600' : 'text-slate-900 dark:text-white'}`}>
                         {paper.dueDate}
                         {deadlineCountdownText && (
                           <span className="ml-2 text-[11px] font-mono px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
@@ -2369,7 +2777,7 @@ function MoodleExamAssignmentView({
                         )}
                       </span>
                     ) : (
-                      <span className="font-bold text-[#ff6600] font-mono">{paper.pdfFileName}</span>
+                      <span className="font-bold text-[#4f46e5] dark:text-indigo-400 font-mono">{paper.pdfFileName}</span>
                     )}
                   </div>
                 </div>
@@ -2377,16 +2785,16 @@ function MoodleExamAssignmentView({
                 <div className="flex items-center flex-wrap gap-2.5 pt-2">
                   <button
                     onClick={onViewAllSubmissions}
-                    className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs transition shadow-md shadow-orange-500/20 cursor-pointer"
+                    className="px-5 py-2.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-xs transition shadow-md shadow-indigo-500/20 cursor-pointer"
                   >
                     {t.assignment.viewAllSubmissionsBtn}
                   </button>
                   <button
                     type="button"
                     onClick={() => onManageAccess?.(paper)}
-                    className="inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 transition cursor-pointer"
+                    className="inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs border border-slate-200 dark:border-slate-700 transition cursor-pointer"
                   >
-                    <UserCheck className="w-3.5 h-3.5 text-[#ff6600]" />
+                    <UserCheck className="w-3.5 h-3.5 text-[#4f46e5] dark:text-indigo-400" />
                     <span>{isSubLink ? t.visibility.editAccessAndDeadlineBtn : t.visibility.editAccessBtn}</span>
                   </button>
                 </div>
@@ -2406,7 +2814,7 @@ function MoodleExamAssignmentView({
                 <div className={`p-5 rounded-3xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                   deadlinePassed
                     ? 'bg-red-50/80 border-red-200 text-red-900'
-                    : 'bg-gradient-to-r from-teal-50/80 to-emerald-50/60 border-teal-200 text-slate-900'
+                    : 'bg-gradient-to-r from-teal-50/80 to-emerald-50/60 border-teal-200 text-slate-900 dark:text-white'
                 }`}>
                   <div className="flex items-start space-x-3.5">
                     <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
@@ -2415,17 +2823,17 @@ function MoodleExamAssignmentView({
                       {deadlinePassed ? <Lock className="w-5 h-5" /> : <UploadCloud className="w-5 h-5" />}
                     </div>
                     <div className="space-y-1">
-                      <h3 className={`font-black text-base ${deadlinePassed ? 'text-red-800' : 'text-slate-900'}`}>
+                      <h3 className={`font-black text-base ${deadlinePassed ? 'text-red-800' : 'text-slate-900 dark:text-white'}`}>
                         {deadlinePassed ? t.submissionLink.bannerClosedTitle : t.submissionLink.bannerOpenTitle}
                       </h3>
-                      <p className={`text-xs leading-relaxed ${deadlinePassed ? 'text-red-700' : 'text-slate-600'}`}>
+                      <p className={`text-xs leading-relaxed ${deadlinePassed ? 'text-red-700' : 'text-slate-600 dark:text-slate-300'}`}>
                         {deadlinePassed ? t.submissionLink.bannerClosedDesc : t.submissionLink.bannerOpenDesc}
                       </p>
                     </div>
                   </div>
 
                   {!deadlinePassed && deadlineCountdownText && (
-                    <span className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-full bg-white border border-teal-200 text-teal-700 font-black font-mono text-xs shrink-0 self-start sm:self-center shadow-xs">
+                    <span className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-full bg-white dark:bg-slate-900 border border-teal-200 text-teal-700 font-black font-mono text-xs shrink-0 self-start sm:self-center shadow-xs">
                       <Clock className="w-3.5 h-3.5 text-teal-600" />
                       <span>{deadlineCountdownText}</span>
                     </span>
@@ -2434,9 +2842,9 @@ function MoodleExamAssignmentView({
 
                 {/* Upload Form (Open before deadline & not yet graded) */}
                 {!deadlinePassed && !(submission && submission.marks !== null) ? (
-                  <div className="border border-slate-200/80 rounded-3xl p-5 md:p-6 bg-[#fffaf4]/60 space-y-4">
+                  <div className="border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 md:p-6 bg-slate-50/70 dark:bg-slate-800/40 space-y-4">
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <h3 className="font-black text-sm text-slate-900 flex items-center space-x-2">
+                      <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center space-x-2">
                         <UploadCloud className="w-4 h-4 text-teal-600" />
                         <span>{t.assignment.answerSubmissionTitle}</span>
                       </h3>
@@ -2448,14 +2856,14 @@ function MoodleExamAssignmentView({
                     </div>
 
                     {/* Mode Selector */}
-                    <div className="inline-flex p-1 rounded-xl bg-slate-100 gap-1">
+                    <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 gap-1">
                       <button
                         type="button"
                         onClick={() => setUploadMode('PDF')}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                           uploadMode === 'PDF'
-                            ? 'bg-white text-teal-700 shadow-sm'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white dark:bg-slate-900 text-teal-700 shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                         }`}
                       >
                         {t.submissionLink.modeSingleDoc}
@@ -2465,8 +2873,8 @@ function MoodleExamAssignmentView({
                         onClick={() => setUploadMode('IMAGES')}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                           uploadMode === 'IMAGES'
-                            ? 'bg-white text-teal-700 shadow-sm'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white dark:bg-slate-900 text-teal-700 shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                         }`}
                       >
                         {t.assignment.modeMultiplePhotos}
@@ -2474,7 +2882,7 @@ function MoodleExamAssignmentView({
                     </div>
 
                     {uploadMode === 'PDF' ? (
-                      <div className="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-2xl p-6 bg-white text-center transition">
+                      <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 rounded-2xl p-6 bg-white dark:bg-slate-900 text-center transition">
                         <input
                           type="file"
                           id="student-sublink-doc"
@@ -2489,11 +2897,11 @@ function MoodleExamAssignmentView({
                           {selectedFile ? (
                             <div className="text-xs">
                               <span className="font-bold text-emerald-600 block font-mono">{selectedFile.name}</span>
-                              <span className="text-slate-500">{selectedFile.size} &bull; {t.assignment.readyToSubmit}</span>
+                              <span className="text-slate-500 dark:text-slate-400">{selectedFile.size} &bull; {t.assignment.readyToSubmit}</span>
                             </div>
                           ) : (
-                            <div className="text-xs text-slate-600">
-                              <span className="font-bold block text-slate-900">{t.submissionLink.selectSingleDocTitle}</span>
+                            <div className="text-xs text-slate-600 dark:text-slate-300">
+                              <span className="font-bold block text-slate-900 dark:text-white">{t.submissionLink.selectSingleDocTitle}</span>
                               <span className="text-[11px] text-slate-400">{t.submissionLink.selectSingleDocHint}</span>
                             </div>
                           )}
@@ -2501,7 +2909,7 @@ function MoodleExamAssignmentView({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        <div className="border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-2xl p-6 bg-white text-center transition">
+                        <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 rounded-2xl p-6 bg-white dark:bg-slate-900 text-center transition">
                           <input
                             type="file"
                             id="student-sublink-images"
@@ -2514,7 +2922,7 @@ function MoodleExamAssignmentView({
                             <div className="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200/80 text-teal-600 flex items-center justify-center">
                               <ArrowDown className="w-5 h-5" />
                             </div>
-                            <span className="font-bold text-slate-900">{t.assignment.selectMultiPhotosTitle}</span>
+                            <span className="font-bold text-slate-900 dark:text-white">{t.assignment.selectMultiPhotosTitle}</span>
                             <span className="text-[11px] text-slate-400">{t.assignment.selectMultiPhotosHint}</span>
                           </label>
                         </div>
@@ -2522,8 +2930,8 @@ function MoodleExamAssignmentView({
                         {selectedImages.length > 0 && (
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                             {selectedImages.map((img, idx) => (
-                              <div key={img.id} className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between">
-                                <span className="truncate max-w-[100px] text-slate-700 font-mono">{t.assignment.pagePrefix(idx + 1)} {img.name}</span>
+                              <div key={img.id} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                                <span className="truncate max-w-[100px] text-slate-700 dark:text-slate-300 font-mono">{t.assignment.pagePrefix(idx + 1)} {img.name}</span>
                                 <button onClick={() => removeImage(img.id)} className="text-rose-500 p-1 hover:text-rose-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                               </div>
                             ))}
@@ -2568,33 +2976,33 @@ function MoodleExamAssignmentView({
 
             {/* 2A: STUDENT HAS NOT STARTED EXAM YET (Timed Paper is LOCKED!) */}
             {!isSubLink && !activeSession && !submission && (
-              <div className="p-6 rounded-3xl border border-orange-200/90 bg-gradient-to-b from-[#fffaf4] to-orange-50/50 space-y-4">
+              <div className="p-6 rounded-3xl border border-indigo-200/90 dark:border-indigo-800/70 bg-gradient-to-b from-[#f8fafc] to-orange-50/50 space-y-4">
                 <div className="flex items-start space-x-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-[#ff6600] text-white flex items-center justify-center shrink-0 shadow-md shadow-orange-500/25">
+                  <div className="w-11 h-11 rounded-2xl bg-[#4f46e5] text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-500/25">
                     <Lock className="w-5 h-5" />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="font-black text-base text-slate-900">
+                    <h3 className="font-black text-base text-slate-900 dark:text-white">
                       {t.assignment.lockedTitle}
                     </h3>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                       {t.assignment.lockedDescBefore}
-                      <b className="text-slate-900">{t.assignment.lockedDescBtnName}</b>
+                      <b className="text-slate-900 dark:text-white">{t.assignment.lockedDescBtnName}</b>
                       {t.assignment.lockedDescMiddle}
-                      <b className="font-mono text-[#ff6600]">{t.assignment.lockedDescDuration(paper.durationMinutes)}</b>
+                      <b className="font-mono text-[#4f46e5] dark:text-indigo-400">{t.assignment.lockedDescDuration(paper.durationMinutes)}</b>
                       {t.assignment.lockedDescAfter}
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-orange-200/70 flex items-center justify-between flex-wrap gap-3">
-                  <span className="text-xs font-bold text-[#ff6600] font-mono bg-white px-3 py-1 rounded-full border border-orange-200/80">
+                <div className="pt-4 border-t border-indigo-200/70 dark:border-indigo-800/60 flex items-center justify-between flex-wrap gap-3">
+                  <span className="text-xs font-bold text-[#4f46e5] dark:text-indigo-400 font-mono bg-white dark:bg-slate-900 px-3 py-1 rounded-full border border-indigo-200/80 dark:border-indigo-800/70">
                     {t.assignment.lockedDurationSummary(paper.durationMinutes, paper.gracePeriodMinutes)}
                   </span>
 
                   <button
                     onClick={onRequestStartExam}
-                    className="px-6 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs shadow-md shadow-orange-500/25 flex items-center space-x-2 transition cursor-pointer"
+                    className="px-6 py-2.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-xs shadow-md shadow-indigo-500/25 flex items-center space-x-2 transition cursor-pointer"
                   >
                     <Unlock className="w-4 h-4" />
                     <span>{t.assignment.startExamViewPaperBtn}</span>
@@ -2605,12 +3013,12 @@ function MoodleExamAssignmentView({
 
             {/* 2B: STUDENT IS ACTIVELY WRITING EXAM (Timed Paper is UNLOCKED & Timer is Running) */}
             {!isSubLink && activeSession && (
-              <div className="space-y-6 border-t border-slate-100 pt-5">
+              <div className="space-y-6 border-t border-slate-100 dark:border-slate-800 pt-5">
                 {/* Unlocked Paper Viewer Header */}
-                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[#fffaf4] border border-orange-200/70 text-xs flex-wrap gap-2">
+                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-indigo-200/70 dark:border-indigo-800/60 text-xs flex-wrap gap-2">
                   <div className="flex items-center space-x-2">
-                    <FileText className="w-4 h-4 text-[#ff6600]" />
-                    <span className="font-bold text-slate-900">
+                    <FileText className="w-4 h-4 text-[#4f46e5] dark:text-indigo-400" />
+                    <span className="font-bold text-slate-900 dark:text-white">
                       {t.assignment.unlockedPdfTitle}
                     </span>
                   </div>
@@ -2619,7 +3027,7 @@ function MoodleExamAssignmentView({
                     <button
                       type="button"
                       onClick={() => window.open(paper.pdfUrl, '_blank')}
-                      className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white text-xs font-bold transition shadow-xs cursor-pointer"
+                      className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white text-xs font-bold transition shadow-xs cursor-pointer"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>{t.assignment.openInNewTab}</span>
@@ -2629,7 +3037,7 @@ function MoodleExamAssignmentView({
                       download={paper.pdfFileName || 'question-paper.pdf'}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-orange-50 border border-slate-200 text-slate-700 hover:text-[#ff6600] text-xs font-bold transition"
+                      className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:bg-indigo-950/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-[#4f46e5] text-xs font-bold transition"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>{t.common.download}</span>
@@ -2638,7 +3046,7 @@ function MoodleExamAssignmentView({
                 </div>
 
                 {/* Embedded PDF Viewer */}
-                <div className="w-full h-[580px] rounded-2xl border border-slate-200 bg-slate-100 overflow-hidden shadow-inner">
+                <div className="w-full h-[580px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 overflow-hidden shadow-inner">
                   <iframe
                     src={`${paper.pdfUrl}#toolbar=1`}
                     title="Question Paper PDF"
@@ -2647,23 +3055,23 @@ function MoodleExamAssignmentView({
                 </div>
 
                 {/* Answer Upload Box */}
-                <div className="border border-slate-100 rounded-3xl p-5 md:p-6 bg-[#fffaf4]/60 space-y-4">
+                <div className="border border-slate-100 dark:border-slate-800 rounded-3xl p-5 md:p-6 bg-slate-50/70 dark:bg-slate-800/40 space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-black text-sm text-slate-900 flex items-center space-x-2">
-                      <UploadCloud className="w-4 h-4 text-[#ff6600]" />
+                    <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center space-x-2">
+                      <UploadCloud className="w-4 h-4 text-[#4f46e5] dark:text-indigo-400" />
                       <span>{t.assignment.answerSubmissionTitle}</span>
                     </h3>
                   </div>
 
                   {/* Mode Selector */}
-                  <div className="inline-flex p-1 rounded-xl bg-slate-100 gap-1">
+                  <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 gap-1">
                     <button
                       type="button"
                       onClick={() => setUploadMode('PDF')}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                         uploadMode === 'PDF' 
-                          ? 'bg-white text-[#ff6600] shadow-sm' 
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-slate-900 text-[#4f46e5] dark:text-indigo-400 shadow-sm' 
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                       }`}
                     >
                       {t.assignment.modeSinglePdf}
@@ -2673,8 +3081,8 @@ function MoodleExamAssignmentView({
                       onClick={() => setUploadMode('IMAGES')}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                         uploadMode === 'IMAGES' 
-                          ? 'bg-white text-[#ff6600] shadow-sm' 
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-slate-900 text-[#4f46e5] dark:text-indigo-400 shadow-sm' 
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                       }`}
                     >
                       {t.assignment.modeMultiplePhotos}
@@ -2683,7 +3091,7 @@ function MoodleExamAssignmentView({
 
                   {uploadMode === 'PDF' ? (
                     /* PDF Dropzone */
-                    <div className="border-2 border-dashed border-slate-300 hover:border-[#ff6600] rounded-2xl p-6 bg-white text-center transition">
+                    <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#4f46e5] rounded-2xl p-6 bg-white dark:bg-slate-900 text-center transition">
                       <input
                         type="file"
                         id="student-answer-pdf"
@@ -2692,17 +3100,17 @@ function MoodleExamAssignmentView({
                         className="hidden"
                       />
                       <label htmlFor="student-answer-pdf" className="cursor-pointer flex flex-col items-center justify-center space-y-2.5">
-                        <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shadow-xs">
+                        <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 text-[#4f46e5] dark:text-indigo-400 flex items-center justify-center shadow-xs">
                           <ArrowDown className="w-5 h-5 stroke-[2.5]" />
                         </div>
                         {selectedFile ? (
                           <div className="text-xs">
                             <span className="font-bold text-emerald-600 block font-mono">{selectedFile.name}</span>
-                            <span className="text-slate-500">{selectedFile.size} &bull; {t.assignment.readyToSubmit}</span>
+                            <span className="text-slate-500 dark:text-slate-400">{selectedFile.size} &bull; {t.assignment.readyToSubmit}</span>
                           </div>
                         ) : (
-                          <div className="text-xs text-slate-600">
-                            <span className="font-bold block text-slate-900">{t.assignment.selectSinglePdfTitle}</span>
+                          <div className="text-xs text-slate-600 dark:text-slate-300">
+                            <span className="font-bold block text-slate-900 dark:text-white">{t.assignment.selectSinglePdfTitle}</span>
                             <span className="text-[11px] text-slate-400">{t.assignment.selectSinglePdfHint}</span>
                           </div>
                         )}
@@ -2711,7 +3119,7 @@ function MoodleExamAssignmentView({
                   ) : (
                     /* Multi Photos Dropzone */
                     <div className="space-y-3">
-                      <div className="border-2 border-dashed border-slate-300 hover:border-[#ff6600] rounded-2xl p-6 bg-white text-center transition">
+                      <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#4f46e5] rounded-2xl p-6 bg-white dark:bg-slate-900 text-center transition">
                         <input
                           type="file"
                           id="student-answer-images"
@@ -2721,10 +3129,10 @@ function MoodleExamAssignmentView({
                           className="hidden"
                         />
                         <label htmlFor="student-answer-images" className="cursor-pointer flex flex-col items-center justify-center space-y-2 text-xs">
-                          <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center">
+                          <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 text-[#4f46e5] dark:text-indigo-400 flex items-center justify-center">
                             <ArrowDown className="w-5 h-5" />
                           </div>
-                          <span className="font-bold text-slate-900">{t.assignment.selectMultiPhotosTitle}</span>
+                          <span className="font-bold text-slate-900 dark:text-white">{t.assignment.selectMultiPhotosTitle}</span>
                           <span className="text-[11px] text-slate-400">{t.assignment.selectMultiPhotosHint}</span>
                         </label>
                       </div>
@@ -2732,8 +3140,8 @@ function MoodleExamAssignmentView({
                       {selectedImages.length > 0 && (
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                           {selectedImages.map((img, idx) => (
-                            <div key={img.id} className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between">
-                              <span className="truncate max-w-[100px] text-slate-700 font-mono">{t.assignment.pagePrefix(idx + 1)} {img.name}</span>
+                            <div key={img.id} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                              <span className="truncate max-w-[100px] text-slate-700 dark:text-slate-300 font-mono">{t.assignment.pagePrefix(idx + 1)} {img.name}</span>
                               <button onClick={() => removeImage(img.id)} className="text-rose-500 p-1 hover:text-rose-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                             </div>
                           ))}
@@ -2751,8 +3159,8 @@ function MoodleExamAssignmentView({
                         !canSubmit || isHardExpired
                           ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                           : isSubmitting
-                          ? 'bg-[#e65c00] text-white'
-                          : 'bg-[#ff9900] hover:bg-[#ff8800] text-white shadow-md shadow-orange-500/25 cursor-pointer'
+                          ? 'bg-[#4338ca] text-white'
+                          : 'bg-[#4f46e5] hover:bg-[#4338ca] text-white shadow-md shadow-indigo-500/25 cursor-pointer'
                       }`}
                     >
                       {isSubmitting ? (
@@ -2774,27 +3182,27 @@ function MoodleExamAssignmentView({
 
             {/* 2C: SUBMISSION STATUS TABLE */}
             <div className="space-y-3.5 pt-3">
-              <h3 className="font-black text-lg text-slate-900 tracking-tight">
+              <h3 className="font-black text-lg text-slate-900 dark:text-white tracking-tight">
                 {t.assignment.submissionStatusTitle}
               </h3>
 
-              <div className="border border-slate-100 rounded-2xl overflow-hidden text-xs">
+              <div className="border border-slate-100 dark:border-slate-800 rounded-2xl overflow-hidden text-xs">
                 <table className="w-full text-left border-collapse">
                   <tbody>
-                    <tr className="border-b border-slate-100">
-                      <td className="w-1/3 p-3.5 font-bold text-slate-500 bg-slate-50/80 border-r border-slate-100">
+                    <tr className="border-b border-slate-100 dark:border-slate-800">
+                      <td className="w-1/3 p-3.5 font-bold text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/60 border-r border-slate-100 dark:border-slate-800">
                         {t.assignment.rowSubmissionStatus}
                       </td>
-                      <td className={`p-3.5 ${submission ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-600'}`}>
+                      <td className={`p-3.5 ${submission ? 'bg-emerald-50 text-emerald-700 font-bold' : 'text-slate-600 dark:text-slate-300'}`}>
                         {submission ? t.assignment.submittedForGrading : t.assignment.noSubmissionsYet}
                       </td>
                     </tr>
 
-                    <tr className="border-b border-slate-100">
-                      <td className="w-1/3 p-3.5 font-bold text-slate-500 bg-slate-50/80 border-r border-slate-100">
+                    <tr className="border-b border-slate-100 dark:border-slate-800">
+                      <td className="w-1/3 p-3.5 font-bold text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/60 border-r border-slate-100 dark:border-slate-800">
                         {t.assignment.rowGradingStatus}
                       </td>
-                      <td className="p-3.5 text-slate-700">
+                      <td className="p-3.5 text-slate-700 dark:text-slate-300">
                         {submission && submission.marks !== null ? (
                           <span className="font-black text-emerald-600 font-mono">
                             {t.assignment.gradedValue(submission.marks, paper.totalMarks)}
@@ -2805,11 +3213,11 @@ function MoodleExamAssignmentView({
                       </td>
                     </tr>
 
-                    <tr className="border-b border-slate-100">
-                      <td className="w-1/3 p-3.5 font-bold text-slate-500 bg-slate-50/80 border-r border-slate-100">
+                    <tr className="border-b border-slate-100 dark:border-slate-800">
+                      <td className="w-1/3 p-3.5 font-bold text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/60 border-r border-slate-100 dark:border-slate-800">
                         {t.assignment.rowTimeRemaining}
                       </td>
-                      <td className="p-3.5 text-slate-700 font-mono">
+                      <td className="p-3.5 text-slate-700 dark:text-slate-300 font-mono">
                         {submission ? (
                           <span className="text-emerald-600 font-bold">{t.assignment.assignmentSubmitted}</span>
                         ) : isSubLink ? (
@@ -2818,46 +3226,46 @@ function MoodleExamAssignmentView({
                           ) : deadlineCountdownText ? (
                             <span className="text-teal-700 font-bold">{deadlineCountdownText}</span>
                           ) : (
-                            <span className="text-slate-500">{t.assignment.availableByDueDate}</span>
+                            <span className="text-slate-500 dark:text-slate-400">{t.assignment.availableByDueDate}</span>
                           )
                         ) : activeSession ? (
-                          <span className="text-[#ff6600] font-bold">{t.assignment.timeLeftSuffix(formatTime(hardSecondsLeft))}</span>
+                          <span className="text-[#4f46e5] dark:text-indigo-400 font-bold">{t.assignment.timeLeftSuffix(formatTime(hardSecondsLeft))}</span>
                         ) : (
-                          <span className="text-slate-500">{t.assignment.availableByDueDate}</span>
+                          <span className="text-slate-500 dark:text-slate-400">{t.assignment.availableByDueDate}</span>
                         )}
                       </td>
                     </tr>
 
-                    <tr className="border-b border-slate-100">
-                      <td className="w-1/3 p-3.5 font-bold text-slate-500 bg-slate-50/80 border-r border-slate-100">
+                    <tr className="border-b border-slate-100 dark:border-slate-800">
+                      <td className="w-1/3 p-3.5 font-bold text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/60 border-r border-slate-100 dark:border-slate-800">
                         {t.assignment.rowLastModified}
                       </td>
-                      <td className="p-3.5 text-slate-700 font-mono">
+                      <td className="p-3.5 text-slate-700 dark:text-slate-300 font-mono">
                         {submission ? submission.submittedAt : '-'}
                       </td>
                     </tr>
 
                     {submission && (
-                      <tr className="border-b border-slate-100">
-                        <td className="w-1/3 p-3.5 font-bold text-slate-500 bg-slate-50/80 border-r border-slate-100">
+                      <tr className="border-b border-slate-100 dark:border-slate-800">
+                        <td className="w-1/3 p-3.5 font-bold text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/60 border-r border-slate-100 dark:border-slate-800">
                           {t.assignment.rowFileSubmissions}
                         </td>
-                        <td className="p-3.5 text-slate-800">
+                        <td className="p-3.5 text-slate-800 dark:text-slate-100">
                           {submission.filePath ? (
                             <a
                               href={submission.filePath}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center space-x-2 text-[#ff6600] hover:underline font-mono"
+                              className="inline-flex items-center space-x-2 text-[#4f46e5] dark:text-indigo-400 hover:underline font-mono"
                             >
-                              <FileText className="w-4 h-4 text-[#ff6600] shrink-0" />
+                              <FileText className="w-4 h-4 text-[#4f46e5] dark:text-indigo-400 shrink-0" />
                               <span className="font-bold">{submission.fileName}</span>
                               <span className="text-xs text-slate-400">({submission.fileSizeMb})</span>
                               <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             </a>
                           ) : (
-                            <div className="flex items-center space-x-2 text-[#ff6600] font-mono">
-                              <FileText className="w-4 h-4 text-[#ff6600]" />
+                            <div className="flex items-center space-x-2 text-[#4f46e5] dark:text-indigo-400 font-mono">
+                              <FileText className="w-4 h-4 text-[#4f46e5] dark:text-indigo-400" />
                               <span className="font-bold">{submission.fileName}</span>
                               <span className="text-xs text-slate-400">({submission.fileSizeMb})</span>
                             </div>
@@ -2867,17 +3275,17 @@ function MoodleExamAssignmentView({
                     )}
 
                     <tr>
-                      <td className="w-1/3 p-3.5 font-bold text-slate-500 bg-slate-50/80 border-r border-slate-100">
+                      <td className="w-1/3 p-3.5 font-bold text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/60 border-r border-slate-100 dark:border-slate-800">
                         {t.assignment.rowSubmissionComments}
                       </td>
-                      <td className="p-3.5 text-slate-700">
+                      <td className="p-3.5 text-slate-700 dark:text-slate-300">
                         <details className="cursor-pointer">
-                          <summary className="text-[#ff6600] hover:underline font-bold">
+                          <summary className="text-[#4f46e5] dark:text-indigo-400 hover:underline font-bold">
                             {t.assignment.commentsCount(submission && submission.feedback ? '1' : '0')}
                           </summary>
                           {submission && submission.feedback && (
-                            <div className="p-3 mt-2 rounded-xl bg-orange-50/60 border border-orange-200/70 text-slate-700">
-                              <b className="text-[#ff6600]">{t.assignment.teacherFeedbackPrefix}</b> {submission.feedback}
+                            <div className="p-3 mt-2 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/60 text-slate-700 dark:text-slate-300">
+                              <b className="text-[#4f46e5] dark:text-indigo-400">{t.assignment.teacherFeedbackPrefix}</b> {submission.feedback}
                             </div>
                           )}
                         </details>
@@ -2936,29 +3344,29 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+      <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
         <div className="flex items-center space-x-2 flex-wrap">
-          <button onClick={onBack} className="hover:text-[#ff6600] transition cursor-pointer">{t.common.courseFullTitle}</button>
+          <button onClick={onBack} className="hover:text-[#4f46e5] transition cursor-pointer">{t.common.courseFullTitle}</button>
           <span className="text-slate-300">&gt;</span>
-          <button onClick={onBack} className="hover:text-[#ff6600] transition font-mono">{paper.code}</button>
+          <button onClick={onBack} className="hover:text-[#4f46e5] transition font-mono">{paper.code}</button>
           <span className="text-slate-300">&gt;</span>
-          <span className="text-slate-900 font-extrabold">{t.grading.breadcrumbTitle}</span>
+          <span className="text-slate-900 dark:text-white font-extrabold">{t.grading.breadcrumbTitle}</span>
         </div>
 
-        <button onClick={onBack} className="text-[#ff6600] hover:underline flex items-center space-x-1 cursor-pointer">
+        <button onClick={onBack} className="text-[#4f46e5] dark:text-indigo-400 hover:underline flex items-center space-x-1 cursor-pointer">
           <span>&larr; {t.grading.backToAssignment}</span>
         </button>
       </div>
 
-      <div className="bg-white rounded-3xl border border-slate-100 p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-lg md:text-xl font-black text-slate-900 flex items-center space-x-2.5 tracking-tight">
-            <span className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shrink-0">
+          <h2 className="text-lg md:text-xl font-black text-slate-900 dark:text-white flex items-center space-x-2.5 tracking-tight">
+            <span className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 text-[#4f46e5] dark:text-indigo-400 flex items-center justify-center shrink-0">
               <Layers className="w-5 h-5" />
             </span>
             <span className="truncate">{t.grading.headingPrefix} {paper.title}</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-1.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
             {t.grading.subtitle}
           </p>
         </div>
@@ -2966,11 +3374,11 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
           {papers.length > 1 && (
             <div className="flex items-center space-x-1.5 text-xs">
-              <span className="font-bold text-slate-500">{t.grading.selectPaperLabel}</span>
+              <span className="font-bold text-slate-500 dark:text-slate-400">{t.grading.selectPaperLabel}</span>
               <select
                 value={paper.id}
                 onChange={(e) => onSelectPaper(e.target.value)}
-                className="px-3.5 py-2 border border-slate-200 rounded-full text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-[#ff6600] cursor-pointer max-w-[220px]"
+                className="px-3.5 py-2 border border-slate-200 dark:border-slate-700 rounded-full text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 focus:outline-none focus:border-[#4f46e5] cursor-pointer max-w-[220px]"
               >
                 {papers.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -2991,7 +3399,7 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl border border-slate-100 p-4 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 p-4 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         <div className="flex items-center space-x-2.5 w-full sm:w-auto flex-wrap sm:flex-nowrap gap-y-2">
           <div className="relative w-full sm:w-72">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
@@ -3000,14 +3408,14 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
               placeholder={t.grading.searchPlaceholder}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-slate-200/70 rounded-full focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-orange-100 text-xs bg-[#f8f8f6] text-slate-900 placeholder:text-slate-400 shadow-inner transition"
+              className="w-full pl-10 pr-4 py-2 border border-slate-200/70 dark:border-slate-700/80 rounded-full focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-indigo-100 dark:ring-indigo-900/40 text-xs bg-slate-50 dark:bg-slate-800/70 text-slate-900 dark:text-white placeholder:text-slate-400 shadow-inner transition"
             />
           </div>
 
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-4 py-2 border border-slate-200 rounded-full text-xs font-bold text-slate-700 bg-white focus:outline-none focus:border-[#ff6600] cursor-pointer"
+            className="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-full text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 focus:outline-none focus:border-[#4f46e5] cursor-pointer"
           >
             <option value="ALL">{t.grading.filterAll}</option>
             <option value="ON_TIME">{t.grading.filterOnTime}</option>
@@ -3015,16 +3423,16 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
           </select>
         </div>
 
-        <span className="text-xs text-[#ff6600] font-black font-mono px-3 py-1 rounded-full bg-orange-50 border border-orange-200/80">
+        <span className="text-xs text-[#4f46e5] dark:text-indigo-400 font-black font-mono px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70">
           {t.grading.showingCount(filtered.length)}
         </span>
       </div>
 
       {/* Submissions Table */}
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-50/80 border-b border-slate-100 text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+            <thead className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="p-4">{t.grading.colStudentDetails}</th>
                 <th className="p-4">{t.grading.colStatus}</th>
@@ -3036,7 +3444,7 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
                 <th className="p-4 text-right">{t.grading.colAction}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-10 text-center text-slate-400 font-medium">
@@ -3044,9 +3452,9 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
                   </td>
                 </tr>
               ) : filtered.map((sub) => (
-                <tr key={sub.id} className="hover:bg-orange-50/20 transition-colors">
+                <tr key={sub.id} className="hover:bg-indigo-50/30 dark:bg-slate-800/40 transition-colors">
                   <td className="p-4">
-                    <div className="font-extrabold text-slate-900">{sub.studentName}</div>
+                    <div className="font-extrabold text-slate-900 dark:text-white">{sub.studentName}</div>
                     <div className="text-[11px] font-mono text-slate-400">{sub.studentIndex}</div>
                   </td>
                   <td className="p-4">
@@ -3064,7 +3472,7 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
                         : t.grading.statusLate}
                     </span>
                   </td>
-                  <td className="p-4 font-mono font-semibold text-slate-700">
+                  <td className="p-4 font-mono font-semibold text-slate-700 dark:text-slate-300">
                     {isSubmissionLinkPaper(paper) ? '-' : t.common.minsUnit(sub.durationTakenMins)}
                   </td>
                   <td className="p-4 font-mono">
@@ -3074,7 +3482,7 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
                       <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                         (sub.tabSwitches || 0) > 0
                           ? 'bg-red-50 text-red-700 border-red-200'
-                          : 'bg-slate-50 text-slate-500 border-slate-200'
+                          : 'bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                       }`}>
                         {sub.tabSwitches || 0}
                       </span>
@@ -3087,24 +3495,24 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
                       <span className="text-slate-400 italic font-normal">{t.grading.notGraded}</span>
                     )}
                   </td>
-                  <td className="p-4 text-slate-500 font-mono text-[11px]">
+                  <td className="p-4 text-slate-500 dark:text-slate-400 font-mono text-[11px]">
                     {sub.submittedAt}
                   </td>
-                  <td className="p-4 font-bold text-[#ff6600] max-w-xs truncate font-mono">
+                  <td className="p-4 font-bold text-[#4f46e5] dark:text-indigo-400 max-w-xs truncate font-mono">
                     {sub.filePath ? (
                       <a 
                         href={sub.filePath} 
                         target="_blank" 
                         rel="noreferrer"
-                        className="flex items-center space-x-1.5 hover:underline text-[#ff6600]"
+                        className="flex items-center space-x-1.5 hover:underline text-[#4f46e5] dark:text-indigo-400"
                       >
-                        <FileText className="w-3.5 h-3.5 text-[#ff6600] shrink-0" />
+                        <FileText className="w-3.5 h-3.5 text-[#4f46e5] dark:text-indigo-400 shrink-0" />
                         <span className="truncate">{sub.fileName}</span>
                         <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
                       </a>
                     ) : (
-                      <div className="flex items-center space-x-1.5 text-slate-700">
-                        <FileText className="w-3.5 h-3.5 text-[#ff6600]" />
+                      <div className="flex items-center space-x-1.5 text-slate-700 dark:text-slate-300">
+                        <FileText className="w-3.5 h-3.5 text-[#4f46e5] dark:text-indigo-400" />
                         <span>{sub.fileName}</span>
                       </div>
                     )}
@@ -3112,7 +3520,7 @@ function MoodleTeacherGradingView({ paper, papers, submissions, t, onSelectPaper
                   <td className="p-4 text-right">
                     <button
                       onClick={() => onGradeSubmission(sub)}
-                      className="px-4 py-1.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs transition shadow-sm shadow-orange-500/20 cursor-pointer"
+                      className="px-4 py-1.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-xs transition shadow-sm shadow-indigo-500/20 cursor-pointer"
                     >
                       {t.grading.gradeBtn}
                     </button>
@@ -3171,17 +3579,17 @@ function PaperVisibilitySelector({
   };
 
   return (
-    <div className="p-3.5 bg-slate-50/80 border border-slate-200/80 rounded-2xl space-y-3">
+    <div className="p-3.5 bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <label className="block text-slate-900 font-bold flex items-center space-x-1.5">
-          <UserCheck className="w-4 h-4 text-[#ff6600]" />
+        <label className="block text-slate-900 dark:text-white font-bold flex items-center space-x-1.5">
+          <UserCheck className="w-4 h-4 text-[#4f46e5] dark:text-indigo-400" />
           <span>{t.visibility.sectionLabel}</span>
         </label>
         {onRefreshStudents && (
           <button
             type="button"
             onClick={onRefreshStudents}
-            className="p-1.5 rounded-full hover:bg-slate-200/70 text-slate-500 hover:text-[#ff6600] transition cursor-pointer"
+            className="p-1.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700/70 text-slate-500 dark:text-slate-400 hover:text-[#4f46e5] transition cursor-pointer"
             title="Refresh student list"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -3196,18 +3604,18 @@ function PaperVisibilitySelector({
           onClick={() => onChangeVisibility('ALL')}
           className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start space-x-2.5 ${
             visibility === 'ALL'
-              ? 'bg-white border-[#ff6600] ring-2 ring-[#ff6600]/15 shadow-xs'
-              : 'bg-white/70 border-slate-200 hover:border-slate-300'
+              ? 'bg-white dark:bg-slate-900 border-[#4f46e5] ring-2 ring-[#4f46e5]/15 shadow-xs'
+              : 'bg-white/70 border-slate-200 dark:border-slate-700 hover:border-slate-300'
           }`}
         >
           <span className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-            visibility === 'ALL' ? 'border-[#ff6600] bg-[#ff6600]' : 'border-slate-300'
+            visibility === 'ALL' ? 'border-[#4f46e5] bg-[#4f46e5]' : 'border-slate-300 dark:border-slate-700'
           }`}>
             {visibility === 'ALL' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
           </span>
           <div className="min-w-0">
-            <div className="font-bold text-slate-900 leading-tight">{t.visibility.allStudents}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{t.visibility.allStudentsDesc}</div>
+            <div className="font-bold text-slate-900 dark:text-white leading-tight">{t.visibility.allStudents}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{t.visibility.allStudentsDesc}</div>
           </div>
         </button>
 
@@ -3216,18 +3624,18 @@ function PaperVisibilitySelector({
           onClick={() => onChangeVisibility('SELECTED')}
           className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start space-x-2.5 ${
             visibility === 'SELECTED'
-              ? 'bg-white border-[#ff6600] ring-2 ring-[#ff6600]/15 shadow-xs'
-              : 'bg-white/70 border-slate-200 hover:border-slate-300'
+              ? 'bg-white dark:bg-slate-900 border-[#4f46e5] ring-2 ring-[#4f46e5]/15 shadow-xs'
+              : 'bg-white/70 border-slate-200 dark:border-slate-700 hover:border-slate-300'
           }`}
         >
           <span className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-            visibility === 'SELECTED' ? 'border-[#ff6600] bg-[#ff6600]' : 'border-slate-300'
+            visibility === 'SELECTED' ? 'border-[#4f46e5] bg-[#4f46e5]' : 'border-slate-300 dark:border-slate-700'
           }`}>
             {visibility === 'SELECTED' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
           </span>
           <div className="min-w-0">
-            <div className="font-bold text-slate-900 leading-tight">{t.visibility.selectedStudents}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{t.visibility.selectedStudentsDesc}</div>
+            <div className="font-bold text-slate-900 dark:text-white leading-tight">{t.visibility.selectedStudents}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{t.visibility.selectedStudentsDesc}</div>
           </div>
         </button>
       </div>
@@ -3249,17 +3657,17 @@ function PaperVisibilitySelector({
                     placeholder={t.visibility.searchPlaceholder}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#ff6600] text-xs text-slate-900 placeholder:text-slate-400"
+                    className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] text-xs text-slate-900 dark:text-white placeholder:text-slate-400"
                   />
                 </div>
                 <div className="flex items-center space-x-1.5 shrink-0">
-                  <span className="text-[11px] font-black font-mono px-2.5 py-1 rounded-full bg-orange-50 text-[#ff6600] border border-orange-200">
+                  <span className="text-[11px] font-black font-mono px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-[#4f46e5] dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
                     {t.visibility.selectedCount(selectedStudentIds.length)}
                   </span>
                   <button
                     type="button"
                     onClick={handleSelectAllFiltered}
-                    className="text-[11px] font-bold text-slate-700 hover:text-[#ff6600] px-2 py-1 rounded-lg hover:bg-orange-50 transition cursor-pointer"
+                    className="text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:text-[#4f46e5] px-2 py-1 rounded-lg hover:bg-indigo-50 dark:bg-indigo-950/60 transition cursor-pointer"
                   >
                     {t.visibility.selectAll}
                   </button>
@@ -3275,7 +3683,7 @@ function PaperVisibilitySelector({
                 </div>
               </div>
 
-              <div className="max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+              <div className="max-h-48 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredStudents.length === 0 ? (
                   <div className="p-4 text-center text-[11px] text-slate-400">
                     {t.visibility.noMatchingStudents}
@@ -3287,7 +3695,7 @@ function PaperVisibilitySelector({
                       <label
                         key={st.id}
                         className={`flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer transition ${
-                          checked ? 'bg-orange-50/70' : 'hover:bg-slate-50'
+                          checked ? 'bg-indigo-50/70 dark:bg-indigo-950/40' : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
                         }`}
                       >
                         <div className="flex items-center space-x-2.5 min-w-0">
@@ -3299,19 +3707,19 @@ function PaperVisibilitySelector({
                           />
                           <span className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition ${
                             checked
-                              ? 'bg-[#ff6600] border-[#ff6600] text-white'
-                              : 'bg-white border-slate-300'
+                              ? 'bg-[#4f46e5] border-[#4f46e5] text-white'
+                              : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700'
                           }`}>
                             {checked && <Check className="w-3 h-3 stroke-[3]" />}
                           </span>
                           <div className="min-w-0">
-                            <div className="font-bold text-slate-900 truncate">{st.name}</div>
-                            <div className="text-[10px] text-slate-500 truncate">
+                            <div className="font-bold text-slate-900 dark:text-white truncate">{st.name}</div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                               {st.phoneNumber || st.email}
                             </div>
                           </div>
                         </div>
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shrink-0">
                           {st.indexNo || '-'}
                         </span>
                       </label>
@@ -3449,23 +3857,23 @@ function MoodleCreatePaperModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className="bg-white rounded-3xl border border-slate-100 max-w-lg w-full p-6 md:p-7 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-          <h3 className="text-base font-black text-slate-900 tracking-tight">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-lg w-full p-6 md:p-7 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
             {isSubLink ? t.submissionLink.modalHeading : t.createPaperModal.heading}
           </h3>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center transition cursor-pointer">✕</button>
+          <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 flex items-center justify-center transition cursor-pointer">✕</button>
         </div>
 
         {/* Mode Switcher Tabs: Timed Exam Paper (PDF) vs Submission Link (No PDF) */}
-        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl text-xs">
+        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl text-xs">
           <button
             type="button"
             onClick={() => handleModeSwitch('TIMED_EXAM')}
             className={`py-2 px-3 rounded-xl font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
               !isSubLink
-                ? 'bg-white text-[#ff6600] shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-slate-900 text-[#4f46e5] dark:text-indigo-400 shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
             }`}
           >
             <FileText className="w-3.5 h-3.5 shrink-0" />
@@ -3476,8 +3884,8 @@ function MoodleCreatePaperModal({
             onClick={() => handleModeSwitch('SUBMISSION_LINK')}
             className={`py-2 px-3 rounded-xl font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
               isSubLink
-                ? 'bg-white text-teal-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-slate-900 text-teal-700 shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
             }`}
           >
             <UploadCloud className="w-3.5 h-3.5 shrink-0" />
@@ -3499,7 +3907,7 @@ function MoodleCreatePaperModal({
           )}
 
           <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">
+            <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">
               {isSubLink ? t.submissionLink.titleLabel : t.createPaperModal.paperTitleLabel}
             </label>
             <input
@@ -3508,17 +3916,17 @@ function MoodleCreatePaperModal({
               placeholder={isSubLink ? t.submissionLink.titlePlaceholder : t.createPaperModal.paperTitlePlaceholder}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs bg-white text-slate-900 placeholder:text-slate-400 transition"
+              className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 transition"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.sectionLabel}</label>
+              <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.createPaperModal.sectionLabel}</label>
               <select
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs bg-white text-slate-900 font-semibold transition"
+                className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold transition"
               >
                 {PAPER_SECTIONS.map((sec) => (
                   <option key={sec} value={sec}>
@@ -3528,11 +3936,11 @@ function MoodleCreatePaperModal({
               </select>
             </div>
             <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.subjectStreamLabel}</label>
+              <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.createPaperModal.subjectStreamLabel}</label>
               <select
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs bg-white text-slate-800 transition"
+                className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 transition"
               >
                 <option value="Pure Mathematics">{t.createPaperModal.streamPure}</option>
                 <option value="Applied Mathematics">{t.createPaperModal.streamApplied}</option>
@@ -3545,7 +3953,7 @@ function MoodleCreatePaperModal({
             <>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.durationLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.createPaperModal.durationLabel}</label>
                   <input
                     type="number"
                     required
@@ -3553,11 +3961,11 @@ function MoodleCreatePaperModal({
                     max="360"
                     value={durationMinutes}
                     onChange={(e) => setDurationMinutes(e.target.value)}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white transition"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.graceBufferLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.createPaperModal.graceBufferLabel}</label>
                   <input
                     type="number"
                     required
@@ -3565,24 +3973,24 @@ function MoodleCreatePaperModal({
                     max="60"
                     value={gracePeriodMinutes}
                     onChange={(e) => setGracePeriodMinutes(e.target.value)}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white transition"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.createPaperModal.dueDateLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.createPaperModal.dueDateLabel}</label>
                   <input
                     type="datetime-local"
                     required
                     value={dueDateInput}
                     onChange={(e) => setDueDateInput(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+                    className="w-full px-3 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white transition"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">{t.submissionLink.totalMarksLabel}</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.submissionLink.totalMarksLabel}</label>
                   <input
                     type="number"
                     required
@@ -3590,13 +3998,13 @@ function MoodleCreatePaperModal({
                     max="1000"
                     value={totalMarks}
                     onChange={(e) => setTotalMarks(e.target.value)}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono bg-white text-slate-900 transition"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white transition"
                   />
                 </div>
               </div>
 
-              <div className="p-3.5 bg-[#fffaf4] border border-orange-200/80 rounded-2xl space-y-2">
-                <label className="block text-slate-900 font-bold">{t.createPaperModal.uploadPdfLabel}</label>
+              <div className="p-3.5 bg-slate-50 dark:bg-slate-800/70 border border-indigo-200/80 dark:border-indigo-800/70 rounded-2xl space-y-2">
+                <label className="block text-slate-900 dark:text-white font-bold">{t.createPaperModal.uploadPdfLabel}</label>
                 <input
                   type="file"
                   accept=".pdf"
@@ -3606,29 +4014,29 @@ function MoodleCreatePaperModal({
                 />
                 <label
                   htmlFor="teacher-new-pdf"
-                  className="border border-dashed border-orange-300 rounded-xl p-3 flex items-center justify-between cursor-pointer hover:border-[#ff6600] bg-white transition"
+                  className="border border-dashed border-indigo-300 dark:border-indigo-700 rounded-xl p-3 flex items-center justify-between cursor-pointer hover:border-[#4f46e5] bg-white dark:bg-slate-900 transition"
                 >
-                  <span className="text-xs text-slate-700 truncate font-medium">
+                  <span className="text-xs text-slate-700 dark:text-slate-300 truncate font-medium">
                     {pdfFile ? `${pdfFile.name} (${pdfFile.size})` : t.createPaperModal.selectPdfPrompt}
                   </span>
-                  <UploadCloud className="w-4 h-4 text-[#ff6600] shrink-0" />
+                  <UploadCloud className="w-4 h-4 text-[#4f46e5] dark:text-indigo-400 shrink-0" />
                 </label>
               </div>
             </>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.submissionLink.deadlineLabel}</label>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.submissionLink.deadlineLabel}</label>
                 <input
                   type="datetime-local"
                   required
                   value={dueDateInput}
                   onChange={(e) => setDueDateInput(e.target.value)}
-                  className="w-full px-3 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 text-xs font-mono bg-white text-slate-900 transition"
+                  className="w-full px-3 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white transition"
                 />
               </div>
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.submissionLink.totalMarksLabel}</label>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.submissionLink.totalMarksLabel}</label>
                 <input
                   type="number"
                   required
@@ -3636,7 +4044,7 @@ function MoodleCreatePaperModal({
                   max="1000"
                   value={totalMarks}
                   onChange={(e) => setTotalMarks(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 text-xs font-mono bg-white text-slate-900 transition"
+                  className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white transition"
                 />
               </div>
             </div>
@@ -3659,23 +4067,23 @@ function MoodleCreatePaperModal({
           />
 
           <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">
+            <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">
               {isSubLink ? t.submissionLink.instructionsLabel : t.createPaperModal.instructionsLabel}
             </label>
             <textarea
               rows={2}
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs bg-white text-slate-900 placeholder:text-slate-400 transition"
+              className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 transition"
             />
           </div>
 
-          <div className="flex justify-end space-x-2.5 pt-3.5 border-t border-slate-100">
+          <div className="flex justify-end space-x-2.5 pt-3.5 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               disabled={isSaving}
               onClick={onClose}
-              className="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
             >
               {t.common.cancel}
             </button>
@@ -3685,7 +4093,7 @@ function MoodleCreatePaperModal({
               className={`px-5 py-2.5 rounded-full disabled:opacity-60 text-white font-bold text-xs shadow-md transition cursor-pointer flex items-center space-x-2 ${
                 isSubLink
                   ? 'bg-teal-600 hover:bg-teal-700 shadow-teal-500/25'
-                  : 'bg-[#ff6600] hover:bg-[#e65c00] shadow-orange-500/25'
+                  : 'bg-[#4f46e5] hover:bg-[#4338ca] shadow-indigo-500/25'
               }`}
             >
               {isSaving ? (
@@ -3746,18 +4154,18 @@ function ManagePaperAccessModal({ paper, students = [], onRefreshStudents, t, la
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className="bg-white rounded-3xl border border-slate-100 max-w-lg w-full p-6 md:p-7 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-lg w-full p-6 md:p-7 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div className="min-w-0 pr-3">
-            <h3 className="text-base font-black text-slate-900 tracking-tight">{t.visibility.modalHeading}</h3>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
-              <span className="font-mono font-bold text-[#ff6600]">{paper.code}</span> &bull; {paper.title}
+            <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">{t.visibility.modalHeading}</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              <span className="font-mono font-bold text-[#4f46e5] dark:text-indigo-400">{paper.code}</span> &bull; {paper.title}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center transition cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 flex items-center justify-center transition cursor-pointer shrink-0"
           >
             ✕
           </button>
@@ -3772,13 +4180,13 @@ function ManagePaperAccessModal({ paper, students = [], onRefreshStudents, t, la
 
           {isSubLink && (
             <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">{t.visibility.deadlineUpdateLabel}</label>
+              <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.visibility.deadlineUpdateLabel}</label>
               <input
                 type="datetime-local"
                 required
                 value={dueDateInput}
                 onChange={(e) => setDueDateInput(e.target.value)}
-                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 text-xs font-mono bg-white text-slate-900 transition"
+                className="w-full px-3 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white transition"
               />
             </div>
           )}
@@ -3799,19 +4207,19 @@ function ManagePaperAccessModal({ paper, students = [], onRefreshStudents, t, la
             t={t}
           />
 
-          <div className="flex justify-end space-x-2.5 pt-3 border-t border-slate-100">
+          <div className="flex justify-end space-x-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               disabled={isSaving}
               onClick={onClose}
-              className="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
             >
               {t.common.cancel}
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] disabled:opacity-60 text-white font-bold text-xs shadow-md shadow-orange-500/25 transition cursor-pointer flex items-center space-x-2"
+              className="px-5 py-2.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] disabled:opacity-60 text-white font-bold text-xs shadow-md shadow-indigo-500/25 transition cursor-pointer flex items-center space-x-2"
             >
               {isSaving ? (
                 <>
@@ -3847,31 +4255,31 @@ function MoodleGradeModal({ submission, paper, t, onSave, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className="bg-white rounded-3xl border border-slate-100 max-w-lg w-full p-6 md:p-7 space-y-5 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-lg w-full p-6 md:p-7 space-y-5 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div>
-            <h3 className="text-base font-black text-slate-900 tracking-tight">{t.gradeModal.heading}</h3>
-            <p className="text-xs text-slate-500 mt-0.5">{t.gradeModal.studentLabel} <b className="text-[#ff6600]">{submission.studentName}</b> (<span className="font-mono text-slate-700">{submission.studentIndex}</span>)</p>
+            <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">{t.gradeModal.heading}</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t.gradeModal.studentLabel} <b className="text-[#4f46e5] dark:text-indigo-400">{submission.studentName}</b> (<span className="font-mono text-slate-700 dark:text-slate-300">{submission.studentIndex}</span>)</p>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center transition cursor-pointer">✕</button>
+          <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 flex items-center justify-center transition cursor-pointer">✕</button>
         </div>
 
-        <div className="p-4 bg-[#fffaf4] rounded-2xl border border-orange-200/70 text-xs space-y-1.5">
+        <div className="p-4 bg-slate-50 dark:bg-slate-800/70 rounded-2xl border border-indigo-200/70 dark:border-indigo-800/60 text-xs space-y-1.5">
           <div className="flex justify-between">
-            <span className="text-slate-500 font-medium">{t.gradeModal.fileScriptLabel}</span>
-            <span className="font-bold text-[#ff6600] font-mono">{submission.fileName}</span>
+            <span className="text-slate-500 dark:text-slate-400 font-medium">{t.gradeModal.fileScriptLabel}</span>
+            <span className="font-bold text-[#4f46e5] dark:text-indigo-400 font-mono">{submission.fileName}</span>
           </div>
           {!isSubmissionLinkPaper(paper) && (
             <div className="flex justify-between">
-              <span className="text-slate-500 font-medium">{t.gradeModal.durationTakenLabel}</span>
-              <span className="font-mono font-bold text-slate-800">{t.common.minsUnit(submission.durationTakenMins)}</span>
+              <span className="text-slate-500 dark:text-slate-400 font-medium">{t.gradeModal.durationTakenLabel}</span>
+              <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{t.common.minsUnit(submission.durationTakenMins)}</span>
             </div>
           )}
         </div>
 
         <form onSubmit={handleSave} className="space-y-4 text-xs">
           <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">{t.gradeModal.gradeOutOfLabel(paper.totalMarks)}</label>
+            <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.gradeModal.gradeOutOfLabel(paper.totalMarks)}</label>
             <input
               type="number"
               min="0"
@@ -3879,32 +4287,32 @@ function MoodleGradeModal({ submission, paper, t, onSave, onClose }) {
               required
               value={marks}
               onChange={(e) => setMarks(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 font-mono text-base font-black bg-white text-emerald-600 transition"
+              className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 font-mono text-base font-black bg-white dark:bg-slate-900 text-emerald-600 transition"
             />
           </div>
 
           <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">{t.gradeModal.feedbackLabel}</label>
+            <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.gradeModal.feedbackLabel}</label>
             <textarea
               rows={3}
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
               placeholder={t.gradeModal.feedbackPlaceholder}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs bg-white text-slate-900 placeholder:text-slate-400 transition"
+              className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 transition"
             />
           </div>
 
-          <div className="flex justify-end space-x-2.5 pt-3.5 border-t border-slate-100">
+          <div className="flex justify-end space-x-2.5 pt-3.5 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
             >
               {t.common.cancel}
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold text-xs shadow-md shadow-orange-500/25 transition cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-xs shadow-md shadow-indigo-500/25 transition cursor-pointer"
             >
               {t.gradeModal.saveChanges}
             </button>
@@ -3956,30 +4364,30 @@ function MoodleStudentsView({ students, t, lang, onResetPassword, onDeleteStuden
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-        <span className="text-slate-900 font-extrabold">{t.students.heading}</span>
-        <button onClick={onBack} className="text-[#ff6600] hover:underline cursor-pointer">
+      <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+        <span className="text-slate-900 dark:text-white font-extrabold">{t.students.heading}</span>
+        <button onClick={onBack} className="text-[#4f46e5] dark:text-indigo-400 hover:underline cursor-pointer">
           &larr; {t.assignment.backToPapers}
         </button>
       </div>
 
-      <div className="bg-white rounded-3xl border border-slate-100 p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg md:text-xl font-black text-slate-900 flex items-center space-x-2.5 tracking-tight">
-            <span className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shrink-0">
+          <h2 className="text-lg md:text-xl font-black text-slate-900 dark:text-white flex items-center space-x-2.5 tracking-tight">
+            <span className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 text-[#4f46e5] dark:text-indigo-400 flex items-center justify-center shrink-0">
               <Users className="w-5 h-5" />
             </span>
             <span>{t.students.heading}</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-1.5">{t.students.subtitle}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">{t.students.subtitle}</p>
         </div>
 
-        <span className="text-xs text-[#ff6600] font-black font-mono px-3.5 py-1.5 rounded-full bg-orange-50 border border-orange-200/80 shrink-0">
+        <span className="text-xs text-[#4f46e5] dark:text-indigo-400 font-black font-mono px-3.5 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70 shrink-0">
           {t.students.totalCount(students.length)}
         </span>
       </div>
 
-      <div className="bg-white rounded-3xl border border-slate-100 p-4 shadow-[0_8px_30px_rgb(0,0,0,0.03)]">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 p-4 shadow-[0_8px_30px_rgb(0,0,0,0.03)]">
         <div className="relative w-full sm:w-96">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
           <input
@@ -3987,15 +4395,15 @@ function MoodleStudentsView({ students, t, lang, onResetPassword, onDeleteStuden
             placeholder={t.students.searchPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-slate-200/70 rounded-full focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-orange-100 text-xs bg-[#f8f8f6] text-slate-900 placeholder:text-slate-400 shadow-inner transition"
+            className="w-full pl-10 pr-4 py-2 border border-slate-200/70 dark:border-slate-700/80 rounded-full focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-indigo-100 dark:ring-indigo-900/40 text-xs bg-slate-50 dark:bg-slate-800/70 text-slate-900 dark:text-white placeholder:text-slate-400 shadow-inner transition"
           />
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-50/80 border-b border-slate-100 text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+            <thead className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="p-4">{t.students.colName}</th>
                 <th className="p-4">{t.students.colIndex}</th>
@@ -4004,7 +4412,7 @@ function MoodleStudentsView({ students, t, lang, onResetPassword, onDeleteStuden
                 <th className="p-4 text-right">{t.students.colActions}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="p-10 text-center text-slate-400 font-medium">
@@ -4012,11 +4420,11 @@ function MoodleStudentsView({ students, t, lang, onResetPassword, onDeleteStuden
                   </td>
                 </tr>
               ) : filtered.map((st) => (
-                <tr key={st.id} className="hover:bg-orange-50/20 transition-colors">
-                  <td className="p-4 font-extrabold text-slate-900">{st.name}</td>
-                  <td className="p-4 font-mono font-bold text-[#ff6600]">{st.indexNo || '-'}</td>
-                  <td className="p-4 font-mono text-slate-600">{st.phoneNumber || '-'}</td>
-                  <td className="p-4 text-slate-600">{st.email}</td>
+                <tr key={st.id} className="hover:bg-indigo-50/30 dark:bg-slate-800/40 transition-colors">
+                  <td className="p-4 font-extrabold text-slate-900 dark:text-white">{st.name}</td>
+                  <td className="p-4 font-mono font-bold text-[#4f46e5] dark:text-indigo-400">{st.indexNo || '-'}</td>
+                  <td className="p-4 font-mono text-slate-600 dark:text-slate-300">{st.phoneNumber || '-'}</td>
+                  <td className="p-4 text-slate-600 dark:text-slate-300">{st.email}</td>
                   <td className="p-4 text-right">
                     <div className="inline-flex items-center space-x-2">
                       <button
@@ -4026,7 +4434,7 @@ function MoodleStudentsView({ students, t, lang, onResetPassword, onDeleteStuden
                           setNewPass('');
                           setResetError(null);
                         }}
-                        className="px-3.5 py-1.5 rounded-full bg-orange-50 hover:bg-[#ff6600] text-[#ff6600] hover:text-white border border-orange-200 font-bold text-xs transition cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 hover:bg-[#4f46e5] text-[#4f46e5] dark:text-indigo-400 hover:text-white border border-indigo-200 dark:border-indigo-800 font-bold text-xs transition cursor-pointer"
                       >
                         {t.students.resetPasswordBtn}
                       </button>
@@ -4050,18 +4458,18 @@ function MoodleStudentsView({ students, t, lang, onResetPassword, onDeleteStuden
       {/* Reset Student Password Modal */}
       {resetTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl border border-slate-100 max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="text-base font-black text-slate-900">{t.students.resetModalTitle}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  <b className="text-[#ff6600]">{resetTarget.name}</b> ({resetTarget.indexNo})
+                <h3 className="text-base font-black text-slate-900 dark:text-white">{t.students.resetModalTitle}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <b className="text-[#4f46e5] dark:text-indigo-400">{resetTarget.name}</b> ({resetTarget.indexNo})
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setResetTarget(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center cursor-pointer"
               >
                 ✕
               </button>
@@ -4074,28 +4482,28 @@ function MoodleStudentsView({ students, t, lang, onResetPassword, onDeleteStuden
                 </div>
               )}
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">{t.students.newPasswordLabel}</label>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.students.newPasswordLabel}</label>
                 <input
                   type="text"
                   required
                   placeholder={t.students.newPasswordPlaceholder}
                   value={newPass}
                   onChange={(e) => setNewPass(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs font-mono text-slate-900"
+                  className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs font-mono text-slate-900 dark:text-white"
                 />
               </div>
               <div className="flex justify-end space-x-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setResetTarget(null)}
-                  className="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
                 >
                   {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={isResetting}
-                  className="px-5 py-2 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold shadow-md shadow-orange-500/20 cursor-pointer"
+                  className="px-5 py-2 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold shadow-md shadow-indigo-500/20 cursor-pointer"
                 >
                   {t.students.savePasswordBtn}
                 </button>
@@ -4142,16 +4550,16 @@ function ChangePasswordModal({ t, lang, onSuccess, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className="bg-white rounded-3xl border border-slate-100 max-w-md w-full p-6 md:p-7 space-y-5 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-md w-full p-6 md:p-7 space-y-5 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
           <div>
-            <h3 className="text-base font-black text-slate-900 tracking-tight">{t.passwordModal.heading}</h3>
-            <p className="text-xs text-slate-500 mt-0.5">{t.passwordModal.subtitle}</p>
+            <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">{t.passwordModal.heading}</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t.passwordModal.subtitle}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center cursor-pointer"
           >
             ✕
           </button>
@@ -4165,50 +4573,50 @@ function ChangePasswordModal({ t, lang, onSuccess, onClose }) {
           )}
 
           <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">{t.passwordModal.currentLabel}</label>
+            <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.passwordModal.currentLabel}</label>
             <input
               type="password"
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs text-slate-900"
+              className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs text-slate-900 dark:text-white"
             />
           </div>
 
           <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">{t.passwordModal.newLabel}</label>
+            <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.passwordModal.newLabel}</label>
             <input
               type="password"
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs text-slate-900"
+              className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs text-slate-900 dark:text-white"
             />
           </div>
 
           <div>
-            <label className="block text-slate-700 font-semibold mb-1.5">{t.passwordModal.confirmLabel}</label>
+            <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">{t.passwordModal.confirmLabel}</label>
             <input
               type="password"
               required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:border-[#ff6600] focus:ring-2 focus:ring-[#ff6600]/20 text-xs text-slate-900"
+              className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs text-slate-900 dark:text-white"
             />
           </div>
 
-          <div className="flex justify-end space-x-2.5 pt-3 border-t border-slate-100">
+          <div className="flex justify-end space-x-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
             >
               {t.common.cancel}
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="px-5 py-2.5 rounded-full bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold shadow-md shadow-orange-500/25 cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold shadow-md shadow-indigo-500/25 cursor-pointer"
             >
               {isSaving ? t.passwordModal.saving : t.passwordModal.saveBtn}
             </button>

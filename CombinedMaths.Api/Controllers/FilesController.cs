@@ -221,7 +221,7 @@ public class FilesController : ControllerBase
                 .wrap { max-width: 920px; margin: 0 auto; }
                 .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 14px 20px; margin-bottom: 20px; box-shadow: 0 4px 16px rgba(0,0,0,0.04); }
                 .bar h1 { font-size: 16px; margin: 0; }
-                .btn { background: #ff6600; color: #fff; border: none; border-radius: 999px; padding: 8px 16px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; }
+                .btn { background: #4f46e5; color: #fff; border: none; border-radius: 999px; padding: 8px 16px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; }
                 .page { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 16px; margin-bottom: 20px; box-shadow: 0 4px 16px rgba(0,0,0,0.03); page-break-inside: avoid; }
                 .meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 12px; color: #475569; }
                 .meta strong { color: #0f172a; }
@@ -233,7 +233,7 @@ public class FilesController : ControllerBase
               <div class="wrap">
                 <div class="bar">
                   <div>
-                    <div style="font-size:11px;font-weight:800;color:#ff6600;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:2px;">CM with Hasitha Adikari</div>
+                    <div style="font-size:11px;font-weight:800;color:#4f46e5;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:2px;">CM with Hasitha Adikari</div>
                     <h1>Submitted Answer Script (
             """);
         sb.Append(orderedFiles.Count);

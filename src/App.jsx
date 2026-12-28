@@ -52,17 +52,19 @@ const LOGIN_SLIDES = [
   '/slides/maths-campus.jpg',
 ];
 
+// Official 2027 G.C.E. A/L Exam Start Date: Monday, 9 August 2027, 8:30 AM (Sri Lanka Time, UTC+05:30)
+const AL_EXAM_TARGET_YEAR = 2027;
+const AL_EXAM_TARGET_ISO_SL = '2027-08-09T08:30:00+05:30';
+
 const getAlExamCountdown = () => {
-  const now = new Date();
-  // Target Sri Lanka A/L Exam window (Nov 10 of current year, rolling cleanly to next year if passed)
-  let targetYear = now.getFullYear();
-  let target = new Date(targetYear, 10, 10, 8, 30, 0); // Month 10 = November
-  if (target.getTime() <= now.getTime()) {
-    targetYear += 1;
-    target = new Date(targetYear, 10, 10, 8, 30, 0);
-  }
-  const daysLeft = Math.max(1, Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-  return { targetYear, daysLeft };
+  const nowMs = Date.now();
+  const targetMs = new Date(AL_EXAM_TARGET_ISO_SL).getTime();
+  const diffMs = targetMs - nowMs;
+  const daysLeft = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+  return {
+    targetYear: AL_EXAM_TARGET_YEAR,
+    daysLeft,
+  };
 };
 
 // ---------------------------------------------------------------------------------

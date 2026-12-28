@@ -23,6 +23,81 @@ public class FilesController : ControllerBase
         _tokens = tokens;
     }
 
+    // Teacher-only: Database file storage usage summary (without loading file bytes into memory)
+    [HttpGet("storage-summary")]
+    public async Task<IActionResult> GetStorageSummary()
+    {
+        var auth = _tokens.GetFromRequest(Request);
+        if (auth == null)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+        if (!string.Equals(auth.Role, "teacher", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Teacher access required." });
+        }
+
+        var stats = await _context.StoredFiles
+            .GroupBy(f => f.Folder)
+            .Select(g => new
+            {
+                Folder = g.Key,
+                Count = g.Count(),
+                Bytes = g.Sum(x => x.SizeBytes)
+            })
+            .ToListAsync();
+
+        long papersBytes = 0;
+        int papersCount = 0;
+        long submissionsBytes = 0;
+        int submissionsCount = 0;
+        long otherBytes = 0;
+        int otherCount = 0;
+
+        foreach (var s in stats)
+        {
+            if (string.Equals(s.Folder, "papers", StringComparison.OrdinalIgnoreCase))
+            {
+                papersBytes += s.Bytes;
+                papersCount += s.Count;
+            }
+            else if (string.Equals(s.Folder, "submissions", StringComparison.OrdinalIgnoreCase))
+            {
+                submissionsBytes += s.Bytes;
+                submissionsCount += s.Count;
+            }
+            else
+            {
+                otherBytes += s.Bytes;
+                otherCount += s.Count;
+            }
+        }
+
+        var totalBytes = papersBytes + submissionsBytes + otherBytes;
+        var totalFiles = papersCount + submissionsCount + otherCount;
+
+        var envLimit = Environment.GetEnvironmentVariable("STORAGE_LIMIT_MB")?.Trim();
+        var limitMb = double.TryParse(envLimit, out var parsedLimit) && parsedLimit > 0 ? parsedLimit : 500.0;
+
+        var usedMb = Math.Round((double)totalBytes / (1024 * 1024), 2);
+        var papersMb = Math.Round((double)papersBytes / (1024 * 1024), 2);
+        var submissionsMb = Math.Round((double)submissionsBytes / (1024 * 1024), 2);
+        var usedPercent = limitMb > 0 ? Math.Min(100, Math.Round((usedMb / limitMb) * 100, 1)) : 0;
+
+        return Ok(new
+        {
+            totalBytes,
+            totalFiles,
+            usedMb,
+            limitMb,
+            usedPercent,
+            papersCount,
+            papersMb,
+            submissionsCount,
+            submissionsMb
+        });
+    }
+
     [HttpPost("upload")]
     [RequestSizeLimit(35 * 1024 * 1024)] // 35 MB max
     public async Task<ActionResult<UploadResultDto>> UploadFile([FromForm] IFormFile file, [FromQuery] string folder = "general")

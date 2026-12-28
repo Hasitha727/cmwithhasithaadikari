@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using CombinedMaths.Api.Data;
 using CombinedMaths.Api.DTOs;
@@ -158,6 +159,26 @@ public class SubmissionsController : ControllerBase
 
         var submissionId = existing?.Id ?? $"sub-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
 
+        // If replacing a previous file/gallery, delete old orphaned files from StoredFiles to save database space
+        if (existing != null &&
+            !string.IsNullOrWhiteSpace(existing.FilePath) &&
+            !string.Equals(existing.FilePath, request.FilePath, StringComparison.Ordinal))
+        {
+            var oldIds = ExtractFileIds(existing.FilePath);
+            var newIds = ExtractFileIds(request.FilePath);
+            oldIds.ExceptWith(newIds);
+            if (oldIds.Count > 0)
+            {
+                var orphanedFiles = await _context.StoredFiles
+                    .Where(f => oldIds.Contains(f.Id))
+                    .ToListAsync();
+                if (orphanedFiles.Count > 0)
+                {
+                    _context.StoredFiles.RemoveRange(orphanedFiles);
+                }
+            }
+        }
+
         var submission = existing ?? new Submission();
         submission.Id = submissionId;
         submission.PaperId = request.PaperId;
@@ -213,5 +234,39 @@ public class SubmissionsController : ControllerBase
         await _context.SaveChangesAsync();
 
         return Ok(submission);
+    }
+
+    private static HashSet<string> ExtractFileIds(string? url)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(url)) return ids;
+
+        if (url.StartsWith("/api/files/gallery", StringComparison.OrdinalIgnoreCase))
+        {
+            var qIdx = url.IndexOf('?');
+            if (qIdx >= 0)
+            {
+                var query = QueryHelpers.ParseQuery(url.Substring(qIdx));
+                if (query.TryGetValue("ids", out var idsVal))
+                {
+                    foreach (var rawId in idsVal.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        ids.Add(rawId);
+                    }
+                }
+            }
+            return ids;
+        }
+
+        if (url.StartsWith("/api/files/", StringComparison.OrdinalIgnoreCase))
+        {
+            var id = url.Substring("/api/files/".Length).Split('?')[0].Trim();
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                ids.Add(id);
+            }
+        }
+
+        return ids;
     }
 }

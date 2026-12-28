@@ -34,6 +34,7 @@ import {
   Users,
   UserCheck,
   Check,
+  HardDrive,
   KeyRound
 } from 'lucide-react';
 
@@ -282,6 +283,7 @@ export default function App() {
   const [papers, setPapers] = useState(INITIAL_PAPERS);
   const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
   const [students, setStudents] = useState([]);
+  const [storageSummary, setStorageSummary] = useState(null);
 
   // Active Live Exam Session for Current Student
   const [activeSession, setActiveSession] = useState(() => {
@@ -314,6 +316,16 @@ export default function App() {
       setStudents(fetchedStudents || []);
     } catch (err) {
       console.warn('Failed to refresh students:', err);
+    }
+  };
+
+  const refreshStorageSummary = async () => {
+    if (currentUser?.role !== 'teacher') return;
+    try {
+      const summary = await api.getStorageSummary();
+      setStorageSummary(summary);
+    } catch (err) {
+      console.warn('Failed to fetch storage summary:', err);
     }
   };
 
@@ -375,6 +387,12 @@ export default function App() {
         } catch (err) {
           console.warn('Failed to fetch students:', err);
         }
+        try {
+          const summary = await api.getStorageSummary();
+          if (!cancelled) setStorageSummary(summary);
+        } catch (err) {
+          console.warn('Failed to fetch storage summary:', err);
+        }
       }
     }
     fetchFromBackend();
@@ -429,6 +447,7 @@ export default function App() {
         setSelectedPaperId(null);
         setActiveView('courses');
       }
+      refreshStorageSummary();
       showToast(t.toasts.paperDeleted, 'info');
     } catch (err) {
       showToast(translateBackendError(err.message, lang, err.message), 'error');
@@ -530,6 +549,7 @@ export default function App() {
     setPapers([]);
     setSubmissions([]);
     setStudents([]);
+    setStorageSummary(null);
     setActiveView('courses');
     setSelectedSection('ALL');
     showToast(t.toasts.loggedOut, 'info');
@@ -641,6 +661,7 @@ export default function App() {
         setSelectedSection(createdSection);
       }
       setShowAddPaperModal(false);
+      refreshStorageSummary();
       showToast(isSubLink ? t.toasts.submissionLinkCreated : t.toasts.paperCreated, 'success');
     } catch (err) {
       showToast(t.toasts.paperCreateFailed(translateBackendError(err.message, lang, err.message)), 'error');
@@ -885,6 +906,8 @@ export default function App() {
             currentUser={currentUser}
             submissions={submissions}
             students={students}
+            storageSummary={storageSummary}
+            onRefreshStorage={refreshStorageSummary}
             selectedSection={selectedSection}
             onSelectSection={setSelectedSection}
             t={t}
@@ -947,6 +970,8 @@ export default function App() {
             currentUser={currentUser}
             submissions={submissions}
             students={students}
+            storageSummary={storageSummary}
+            onRefreshStorage={refreshStorageSummary}
             selectedSection={selectedSection}
             onSelectSection={setSelectedSection}
             t={t}
@@ -1496,6 +1521,8 @@ function MoodleCoursesView({
   currentUser,
   submissions,
   students = [],
+  storageSummary = null,
+  onRefreshStorage,
   selectedSection,
   onSelectSection,
   t,
@@ -1578,8 +1605,9 @@ function MoodleCoursesView({
 
       {/* Sidebar + Papers Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Sidebar: Class Sections */}
-        <aside className="lg:col-span-4 bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden lg:sticky lg:top-24">
+        {/* Left Sidebar: Class Sections + Teacher Storage Indicator */}
+        <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-24">
+        <aside className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
           <div className="p-4 sm:px-5 border-b border-slate-100 bg-[#fffaf4]/70 flex items-center justify-between">
             <h3 className="font-black text-sm text-slate-900 flex items-center space-x-2.5">
               <span className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shrink-0">
@@ -1669,6 +1697,88 @@ function MoodleCoursesView({
             })}
           </nav>
         </aside>
+
+        {/* Teacher-only Database Storage Usage Card */}
+        {currentUser.role === 'teacher' && storageSummary && (() => {
+          const pct = Number(storageSummary.usedPercent || 0);
+          const barClass =
+            pct >= 90
+              ? 'bg-red-500'
+              : pct >= 70
+              ? 'bg-amber-500'
+              : 'bg-emerald-500';
+          const badgeClass =
+            pct >= 90
+              ? 'bg-red-50 text-red-700 border-red-200'
+              : pct >= 70
+              ? 'bg-amber-50 text-amber-800 border-amber-200'
+              : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+
+          return (
+            <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
+              <div className="p-4 sm:px-5 border-b border-slate-100 bg-[#fffaf4]/70 flex items-center justify-between gap-2">
+                <h3 className="font-black text-sm text-slate-900 flex items-center space-x-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200/80 text-[#ff6600] flex items-center justify-center shrink-0">
+                    <HardDrive className="w-4 h-4" />
+                  </span>
+                  <span>{t.storage.title}</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => onRefreshStorage?.()}
+                  title={t.storage.refreshTitle}
+                  className="p-1.5 rounded-full hover:bg-orange-100/70 text-slate-500 hover:text-[#ff6600] transition cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:px-5 space-y-3 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-black font-mono text-slate-900 text-sm">
+                    {t.storage.usedOf(storageSummary.usedMb, storageSummary.limitMb)}
+                  </span>
+                  <span className={`text-[11px] font-black font-mono px-2.5 py-0.5 rounded-full border ${badgeClass}`}>
+                    {pct}%
+                  </span>
+                </div>
+
+                {/* Progress Bar */}
+                <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${barClass}`}
+                    style={{ width: `${Math.min(100, Math.max(pct, storageSummary.totalFiles > 0 ? 2 : 0))}%` }}
+                  />
+                </div>
+
+                {/* Breakdown: Papers vs Student Answers */}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div className="text-[10px] font-bold text-slate-500">{t.storage.papersLabel}</div>
+                    <div className="font-black font-mono text-slate-900 mt-0.5">{storageSummary.papersMb} MB</div>
+                    <div className="text-[10px] text-slate-400">{t.storage.filesCount(storageSummary.papersCount)}</div>
+                  </div>
+                  <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div className="text-[10px] font-bold text-slate-500">{t.storage.answersLabel}</div>
+                    <div className="font-black font-mono text-slate-900 mt-0.5">{storageSummary.submissionsMb} MB</div>
+                    <div className="text-[10px] text-slate-400">{t.storage.filesCount(storageSummary.submissionsCount)}</div>
+                  </div>
+                </div>
+
+                {pct >= 85 ? (
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-700 font-semibold leading-snug">
+                    {t.storage.warningNearFull}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-400 leading-snug">
+                    {t.storage.hintDeleteFrees}
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+        </div>
 
         {/* Right Content: Filtered Papers Table */}
         <section className="lg:col-span-8 bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">

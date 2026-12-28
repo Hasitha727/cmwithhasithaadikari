@@ -112,7 +112,17 @@ export const api = {
     return true;
   },
 
-  // File Upload
+  // File Upload & Storage
+  async getStorageSummary() {
+    const res = await fetch(`${API_BASE}/files/storage-summary`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) {
+      throw new Error(await parseError(res, 'Failed to fetch storage summary'));
+    }
+    return res.json();
+  },
+
   async uploadFile(file, folder = 'general') {
     const formData = new FormData();
     formData.append('file', file);

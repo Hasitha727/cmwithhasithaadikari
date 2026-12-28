@@ -394,6 +394,16 @@ export const TRANSLATIONS = {
       saving: 'Updating...',
       saveBtn: 'Update Password',
     },
+    storage: {
+      title: 'Database Storage',
+      refreshTitle: 'Refresh storage usage',
+      usedOf: (usedMb, limitMb) => `${usedMb} MB / ${limitMb} MB`,
+      filesCount: (n) => `${n} ${n === 1 ? 'file' : 'files'}`,
+      papersLabel: 'Question Papers',
+      answersLabel: 'Student Answers',
+      warningNearFull: 'Storage is almost full. Delete old papers or upgrade to cloud file storage.',
+      hintDeleteFrees: 'Deleting old papers automatically frees their PDFs and student answer files.',
+    },
   },
   si: {
     common: {
@@ -764,6 +774,16 @@ export const TRANSLATIONS = {
       tooShort: 'නව මුරපදය අවම වශයෙන් අක්ෂර 6ක් වත් විය යුතුය.',
       saving: 'සුරකිමින් පවතී...',
       saveBtn: 'මුරපදය වෙනස් කරන්න',
+    },
+    storage: {
+      title: 'දත්ත ගබඩා ඉඩ (Storage)',
+      refreshTitle: 'Storage ඉඩ නැවත පරීක්ෂා කරන්න',
+      usedOf: (usedMb, limitMb) => `${usedMb} MB / ${limitMb} MB`,
+      filesCount: (n) => `ගොනු ${n} කි`,
+      papersLabel: 'ප්‍රශ්න පත්‍ර',
+      answersLabel: 'ශිෂ්‍ය පිළිතුරු',
+      warningNearFull: 'Storage ඉඩ ඉක්මනින්ම පිරීමට ආසන්නයි. පරණ පත්‍ර මකන්න හෝ Cloud Storage වෙත මාරු වන්න.',
+      hintDeleteFrees: 'පරණ පත්‍රයක් මකා දැමූ විට එහි PDF සහ සිසුන්ගේ පිළිතුරු ගොනු සියල්ලම ඉබේම ඉවත් වී ඉඩ නිදහස් වේ.',
     },
   },
 };

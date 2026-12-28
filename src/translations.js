@@ -87,6 +87,7 @@ export const TRANSLATIONS = {
       passwordChanged: 'Password updated successfully!',
       studentPasswordReset: (name) => `Password reset successfully for ${name}.`,
       studentDeleted: 'Student account removed successfully.',
+      examDateUpdated: 'A/L exam countdown date updated for all students!',
       sessionExpired: 'Your session expired. Please log in again.',
     },
     confirms: {
@@ -432,6 +433,7 @@ export const TRANSLATIONS = {
       teacherSubtitle: 'Manage timed exam papers, open homework submission links, grade answer scripts, and monitor class activity.',
       examCountdownLabel: (yr) => `${yr} A/L Exam Countdown`,
       daysLeft: (d) => `${d} Days`,
+      startsOn: (dateStr) => `Starts: ${dateStr}`,
       keepPushing: 'Starts: Mon, 9 Aug 2027',
       statPending: 'To Do / Pending',
       statCompleted: 'Completed',
@@ -474,6 +476,17 @@ export const TRANSLATIONS = {
       colScript: 'Answer File',
       viewFile: 'View File',
       pendingGrade: 'Pending grading',
+    },
+    examDateModal: {
+      cardTitle: 'A/L Exam Countdown',
+      editBtn: 'Edit Date',
+      title: 'Update A/L Exam Countdown',
+      subtitle: 'Change the target A/L exam year and starting date shown on every student’s dashboard.',
+      yearLabel: 'A/L Exam Year (e.g. 2027, 2028)',
+      dateLabel: 'Exam Starting Date',
+      previewLabel: 'Student Dashboard Preview',
+      saving: 'Saving...',
+      saveBtn: 'Save Exam Date',
     },
   },
   si: {
@@ -539,6 +552,7 @@ export const TRANSLATIONS = {
       passwordChanged: 'මුරපදය සාර්ථකව වෙනස් කරන ලදී!',
       studentPasswordReset: (name) => `${name} සඳහා නව මුරපදය සාර්ථකව සැකසුණි.`,
       studentDeleted: 'ශිෂ්‍ය ගිණුම සාර්ථකව ඉවත් කරන ලදී.',
+      examDateUpdated: 'උ/පෙළ විභාග දිනය සියලුම සිසුන් සඳහා සාර්ථකව යාවත්කාලීන විය!',
       sessionExpired: 'පිවිසුම් කාලය අවසන්. කරුණාකර නැවත ඇතුල් වන්න.',
     },
     confirms: {
@@ -884,6 +898,7 @@ export const TRANSLATIONS = {
       teacherSubtitle: 'විභාග ප්‍රශ්න පත්‍ර, Submission Links, සිසුන්ගේ පිළිතුරු පත්‍ර ඇගයීම් සහ පන්ති තොරතුරු කළමනාකරණය කරන්න.',
       examCountdownLabel: (yr) => `${yr} උ/පෙළ විභාගයට`,
       daysLeft: (d) => `දින ${d} යි`,
+      startsOn: (dateStr) => `ආරම්භය: ${dateStr}`,
       keepPushing: 'ආරම්භය: 2027 අගෝස්තු 09 (සඳුදා)',
       statPending: 'භාරදිය යුතු',
       statCompleted: 'සම්පූර්ණ කළ',
@@ -927,6 +942,17 @@ export const TRANSLATIONS = {
       viewFile: 'ගොනුව බලන්න',
       pendingGrade: 'ලකුණු දෙන තුරු',
     },
+    examDateModal: {
+      cardTitle: 'උ/පෙළ විභාග දිනය',
+      editBtn: 'දිනය වෙනස් කරන්න',
+      title: 'උ/පෙළ විභාග දිනය යාවත්කාලීන කරන්න',
+      subtitle: 'සියලුම සිසුන්ගේ මුල් පිටුවේ පෙන්වන උ/පෙළ විභාග වර්ෂය සහ ආරම්භක දිනය මෙතනින් වෙනස් කළ හැක.',
+      yearLabel: 'උ/පෙළ විභාග වර්ෂය (උදා: 2027, 2028)',
+      dateLabel: 'විභාගය ආරම්භ වන දිනය',
+      previewLabel: 'සිසුන්ට පෙනෙන ආකාරය',
+      saving: 'සුරකිමින් පවතී...',
+      saveBtn: 'විභාග දිනය සුරකින්න',
+    },
   },
 };
 
@@ -950,6 +976,8 @@ const BACKEND_ERROR_MAP_SI = {
   'Please upload a Question Paper PDF.': 'කරුණාකර ප්‍රශ්න පත්‍රයේ PDF ගොනුව upload කරන්න.',
   'Please select at least one student for this paper.': 'කරුණාකර මෙම ප්‍රශ්න පත්‍රය සඳහා අවම වශයෙන් එක් ශිෂ්‍යයෙකුවත් තෝරන්න.',
   'You do not have access to this paper.': 'මෙම ප්‍රශ්න පත්‍රයට ප්‍රවේශ වීමට ඔබට අවසර නොමැත.',
+  'Please enter a valid A/L exam year.': 'කරුණාකර වලංගු උ/පෙළ විභාග වර්ෂයක් ඇතුළත් කරන්න.',
+  'Please select a valid exam start date (YYYY-MM-DD).': 'කරුණාකර නිවැරදි විභාග ආරම්භක දිනයක් තෝරන්න.',
 };
 
 export function translateBackendError(message, lang, fallbackMessage) {

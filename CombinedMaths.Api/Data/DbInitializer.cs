@@ -44,6 +44,14 @@ public static class DbInitializer
             context.Database.ExecuteSqlRaw("""
                 ALTER TABLE "Papers" ADD COLUMN IF NOT EXISTS "DueDateUtc" TIMESTAMPTZ NULL;
                 """);
+
+            context.Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS "PortalSettings" (
+                    "Key" TEXT NOT NULL CONSTRAINT "PK_PortalSettings" PRIMARY KEY,
+                    "Value" TEXT NOT NULL,
+                    "UpdatedAt" TIMESTAMPTZ NOT NULL
+                );
+                """);
         }
         else if (context.Database.IsSqlite())
         {
@@ -56,6 +64,14 @@ public static class DbInitializer
                     "Data" BLOB NOT NULL,
                     "SizeBytes" INTEGER NOT NULL,
                     "CreatedAt" TEXT NOT NULL
+                );
+                """);
+
+            context.Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS "PortalSettings" (
+                    "Key" TEXT NOT NULL CONSTRAINT "PK_PortalSettings" PRIMARY KEY,
+                    "Value" TEXT NOT NULL,
+                    "UpdatedAt" TEXT NOT NULL
                 );
                 """);
 

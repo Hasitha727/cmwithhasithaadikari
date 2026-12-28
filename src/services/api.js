@@ -112,6 +112,29 @@ export const api = {
     return true;
   },
 
+  // Portal Settings (A/L Exam Countdown Date)
+  async getExamCountdownSetting() {
+    const res = await fetch(`${API_BASE}/settings/exam-countdown`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) {
+      throw new Error(await parseError(res, 'Failed to fetch exam countdown setting'));
+    }
+    return res.json(); // { targetYear, examDate }
+  },
+
+  async updateExamCountdownSetting(targetYear, examDate) {
+    const res = await fetch(`${API_BASE}/settings/exam-countdown`, {
+      method: 'PUT',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ targetYear: Number(targetYear), examDate }),
+    });
+    if (!res.ok) {
+      throw new Error(await parseError(res, 'Failed to update exam countdown date'));
+    }
+    return res.json(); // { targetYear, examDate }
+  },
+
   // File Upload & Storage
   async getStorageSummary() {
     const res = await fetch(`${API_BASE}/files/storage-summary`, {

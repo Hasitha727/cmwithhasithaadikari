@@ -52,17 +52,46 @@ const LOGIN_SLIDES = [
   '/slides/maths-campus.jpg',
 ];
 
-// Official 2027 G.C.E. A/L Exam Start Date: Monday, 9 August 2027, 8:30 AM (Sri Lanka Time, UTC+05:30)
-const AL_EXAM_TARGET_YEAR = 2027;
-const AL_EXAM_TARGET_ISO_SL = '2027-08-09T08:30:00+05:30';
+// Default 2027 G.C.E. A/L Exam Start Date: Monday, 9 August 2027, 8:30 AM (Sri Lanka Time, UTC+05:30)
+const DEFAULT_EXAM_COUNTDOWN = {
+  targetYear: 2027,
+  examDate: '2027-08-09',
+};
 
-const getAlExamCountdown = () => {
+const EN_WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const EN_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SI_WEEKDAYS = ['ඉරිදා', 'සඳුදා', 'අඟහරුවාදා', 'බදාදා', 'බ්‍රහස්පතින්දා', 'සිකුරාදා', 'සෙනසුරාදා'];
+const SI_MONTHS = [
+  'ජනවාරි', 'පෙබරවාරි', 'මාර්තු', 'අප්‍රේල්', 'මැයි', 'ජූනි',
+  'ජූලි', 'අගෝස්තු', 'සැප්තැම්බර්', 'ඔක්තෝබර්', 'නොවැම්බර්', 'දෙසැම්බර්',
+];
+
+const formatExamStartDate = (examDate, lang = 'en') => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((examDate || '').trim());
+  if (!match) return examDate || '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(utcDate.getTime())) return examDate;
+  const weekday = utcDate.getUTCDay();
+  if (lang === 'si') {
+    const dayPadded = String(day).padStart(2, '0');
+    return `${year} ${SI_MONTHS[month - 1]} ${dayPadded} (${SI_WEEKDAYS[weekday]})`;
+  }
+  return `${EN_WEEKDAYS_SHORT[weekday]}, ${day} ${EN_MONTHS_SHORT[month - 1]} ${year}`;
+};
+
+const getAlExamCountdown = (config = DEFAULT_EXAM_COUNTDOWN) => {
+  const targetYear = Number(config?.targetYear) || DEFAULT_EXAM_COUNTDOWN.targetYear;
+  const examDate = config?.examDate || DEFAULT_EXAM_COUNTDOWN.examDate;
   const nowMs = Date.now();
-  const targetMs = new Date(AL_EXAM_TARGET_ISO_SL).getTime();
-  const diffMs = targetMs - nowMs;
+  const targetMs = new Date(`${examDate}T08:30:00+05:30`).getTime();
+  const diffMs = Number.isNaN(targetMs) ? 0 : targetMs - nowMs;
   const daysLeft = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
   return {
-    targetYear: AL_EXAM_TARGET_YEAR,
+    targetYear,
+    examDate,
     daysLeft,
   };
 };
@@ -349,6 +378,7 @@ export default function App() {
   const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
   const [students, setStudents] = useState([]);
   const [storageSummary, setStorageSummary] = useState(null);
+  const [examCountdownConfig, setExamCountdownConfig] = useState(DEFAULT_EXAM_COUNTDOWN);
 
   // Active Live Exam Session for Current Student
   const [activeSession, setActiveSession] = useState(() => {
@@ -371,6 +401,7 @@ export default function App() {
   const [addModalInitialMode, setAddModalInitialMode] = useState('TIMED_EXAM');
   const [accessPaper, setAccessPaper] = useState(null);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [showEditExamDateModal, setShowEditExamDateModal] = useState(false);
   const [gradingSubmission, setGradingSubmission] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
 
@@ -443,6 +474,18 @@ export default function App() {
         if (!cancelled) setSubmissions(fetchedSubmissions || []);
       } catch (err) {
         console.warn('Failed to fetch submissions:', err);
+      }
+
+      try {
+        const countdownSetting = await api.getExamCountdownSetting();
+        if (!cancelled && countdownSetting?.examDate) {
+          setExamCountdownConfig({
+            targetYear: Number(countdownSetting.targetYear) || DEFAULT_EXAM_COUNTDOWN.targetYear,
+            examDate: countdownSetting.examDate,
+          });
+        }
+      } catch (err) {
+        console.warn('Failed to fetch exam countdown setting:', err);
       }
 
       if (currentUser.role === 'teacher') {
@@ -615,6 +658,7 @@ export default function App() {
     setSubmissions([]);
     setStudents([]);
     setStorageSummary(null);
+    setExamCountdownConfig(DEFAULT_EXAM_COUNTDOWN);
     setActiveView('courses');
     setSelectedSection('ALL');
     showToast(t.toasts.loggedOut, 'info');
@@ -739,6 +783,16 @@ export default function App() {
     setPapers(prev => prev.map(p => (p.id === updated.id ? updated : p)));
     setAccessPaper(null);
     showToast(t.toasts.visibilityUpdated, 'success');
+  };
+
+  const handleSaveExamCountdown = async (targetYear, examDate) => {
+    const updated = await api.updateExamCountdownSetting(targetYear, examDate);
+    setExamCountdownConfig({
+      targetYear: Number(updated.targetYear) || DEFAULT_EXAM_COUNTDOWN.targetYear,
+      examDate: updated.examDate || DEFAULT_EXAM_COUNTDOWN.examDate,
+    });
+    setShowEditExamDateModal(false);
+    showToast(t.toasts.examDateUpdated, 'success');
   };
 
   // If not logged in, show clean login & student registration page
@@ -1002,8 +1056,11 @@ export default function App() {
             students={students}
             storageSummary={storageSummary}
             onRefreshStorage={refreshStorageSummary}
+            examCountdownConfig={examCountdownConfig}
+            onOpenEditExamDate={() => setShowEditExamDateModal(true)}
             selectedSection={selectedSection}
             onSelectSection={setSelectedSection}
+            lang={lang}
             t={t}
             onSelectPaper={(paperId) => {
               setSelectedPaperId(paperId);
@@ -1079,8 +1136,11 @@ export default function App() {
             students={students}
             storageSummary={storageSummary}
             onRefreshStorage={refreshStorageSummary}
+            examCountdownConfig={examCountdownConfig}
+            onOpenEditExamDate={() => setShowEditExamDateModal(true)}
             selectedSection={selectedSection}
             onSelectSection={setSelectedSection}
+            lang={lang}
             t={t}
             onSelectPaper={(paperId) => {
               setSelectedPaperId(paperId);
@@ -1189,6 +1249,17 @@ export default function App() {
             showToast(t.toasts.passwordChanged, 'success');
           }}
           onClose={() => setShowChangePasswordModal(false)}
+        />
+      )}
+
+      {/* Edit A/L Exam Countdown Date Modal (Teacher) */}
+      {showEditExamDateModal && currentUser.role === 'teacher' && (
+        <EditExamDateModal
+          config={examCountdownConfig}
+          t={t}
+          lang={lang}
+          onSave={handleSaveExamCountdown}
+          onClose={() => setShowEditExamDateModal(false)}
         />
       )}
 
@@ -1700,8 +1771,11 @@ function MoodleCoursesView({
   students = [],
   storageSummary = null,
   onRefreshStorage,
+  examCountdownConfig = DEFAULT_EXAM_COUNTDOWN,
+  onOpenEditExamDate,
   selectedSection,
   onSelectSection,
+  lang = 'en',
   t,
   onSelectPaper,
   onDeletePaper,
@@ -1714,7 +1788,8 @@ function MoodleCoursesView({
 
   const isStudent = currentUser.role === 'student';
   const firstName = (currentUser.name || '').trim().split(/\s+/)[0] || currentUser.name;
-  const alCountdown = getAlExamCountdown();
+  const alCountdown = getAlExamCountdown(examCountdownConfig);
+  const formattedExamStart = formatExamStartDate(alCountdown.examDate, lang);
 
   // Compute student personal KPI metrics
   const mySubmissions = isStudent
@@ -1814,7 +1889,7 @@ function MoodleCoursesView({
                 <span className="text-xl font-black font-mono text-white leading-tight block">
                   {t.dashboard.daysLeft(alCountdown.daysLeft)}
                 </span>
-                <span className="text-[10px] text-blue-100/80 block">{t.dashboard.keepPushing}</span>
+                <span className="text-[10px] text-blue-100/80 block">{t.dashboard.startsOn(formattedExamStart)}</span>
               </div>
             </div>
           ) : (
@@ -2080,6 +2155,40 @@ function MoodleCoursesView({
             })}
           </nav>
         </aside>
+
+        {/* Teacher-only A/L Exam Countdown Management Card */}
+        {currentUser.role === 'teacher' && (
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden transition-colors">
+            <div className="p-4 sm:px-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+              <h3 className="font-black text-sm text-slate-900 dark:text-white flex items-center space-x-2.5">
+                <span className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Calendar className="w-4 h-4" />
+                </span>
+                <span>{t.examDateModal.cardTitle}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => onOpenEditExamDate?.()}
+                className="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-600 text-indigo-700 dark:text-indigo-300 hover:text-white border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold transition cursor-pointer shrink-0"
+              >
+                {t.examDateModal.editBtn}
+              </button>
+            </div>
+            <div className="p-4 sm:px-5 space-y-2 text-xs">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  {t.dashboard.examCountdownLabel(alCountdown.targetYear)}
+                </span>
+                <span className="font-black font-mono text-base text-slate-900 dark:text-white">
+                  {t.dashboard.daysLeft(alCountdown.daysLeft)}
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                {t.dashboard.startsOn(formattedExamStart)}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Teacher-only Database Storage Usage Card */}
         {currentUser.role === 'teacher' && storageSummary && (() => {
@@ -4621,6 +4730,160 @@ function ChangePasswordModal({ t, lang, onSuccess, onClose }) {
               className="px-5 py-2.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold shadow-md shadow-indigo-500/25 cursor-pointer"
             >
               {isSaving ? t.passwordModal.saving : t.passwordModal.saveBtn}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------
+// 9. EDIT A/L EXAM COUNTDOWN DATE MODAL (Teacher Admin)
+// ---------------------------------------------------------------------------------
+function EditExamDateModal({ config, t, lang, onSave, onClose }) {
+  const [targetYear, setTargetYear] = useState(
+    String(config?.targetYear || DEFAULT_EXAM_COUNTDOWN.targetYear)
+  );
+  const [examDate, setExamDate] = useState(
+    config?.examDate || DEFAULT_EXAM_COUNTDOWN.examDate
+  );
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleDateChange = (nextDate) => {
+    const prevDateYear = /^\d{4}/.test(examDate) ? examDate.slice(0, 4) : '';
+    const nextDateYear = /^\d{4}/.test(nextDate) ? nextDate.slice(0, 4) : '';
+    setExamDate(nextDate);
+    if (nextDateYear && (!targetYear || targetYear === prevDateYear)) {
+      setTargetYear(nextDateYear);
+    }
+  };
+
+  const previewCountdown = getAlExamCountdown({
+    targetYear: Number(targetYear) || DEFAULT_EXAM_COUNTDOWN.targetYear,
+    examDate: examDate || DEFAULT_EXAM_COUNTDOWN.examDate,
+  });
+  const previewFormatted = formatExamStartDate(previewCountdown.examDate, lang);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const parsedYear = Number(targetYear);
+    if (!Number.isInteger(parsedYear) || parsedYear < 2024 || parsedYear > 2045) {
+      setErrorMsg(translateBackendError('Please enter a valid A/L exam year.', lang, 'Please enter a valid A/L exam year.'));
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(examDate)) {
+      setErrorMsg(translateBackendError('Please select a valid exam start date (YYYY-MM-DD).', lang, 'Please select a valid exam start date (YYYY-MM-DD).'));
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await onSave(parsedYear, examDate);
+    } catch (err) {
+      setErrorMsg(translateBackendError(err.message, lang, err.message));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 max-w-md w-full p-6 md:p-7 space-y-5 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
+          <div>
+            <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
+              {t.examDateModal.title}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+              {t.examDateModal.subtitle}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center cursor-pointer shrink-0"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          {errorMsg && (
+            <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-xl text-red-700 dark:text-red-300 font-semibold">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">
+                {t.examDateModal.yearLabel}
+              </label>
+              <input
+                type="number"
+                required
+                min={2024}
+                max={2045}
+                value={targetYear}
+                onChange={(e) => setTargetYear(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm font-mono text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">
+                {t.examDateModal.dateLabel}
+              </label>
+              <input
+                type="date"
+                required
+                value={examDate}
+                onChange={(e) => handleDateChange(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 text-xs sm:text-sm font-mono text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+
+          {/* Live Student Countdown Preview */}
+          <div className="rounded-2xl bg-gradient-to-br from-[#0f172a] via-[#1e3a8a] to-[#0f766e] p-4 text-white space-y-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-sky-200/90 block">
+              {t.examDateModal.previewLabel}
+            </span>
+            <div className="flex items-center space-x-3 pt-1">
+              <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center shrink-0">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-sky-200 block">
+                  {t.dashboard.examCountdownLabel(previewCountdown.targetYear)}
+                </span>
+                <span className="text-lg font-black font-mono text-white leading-tight block">
+                  {t.dashboard.daysLeft(previewCountdown.daysLeft)}
+                </span>
+                <span className="text-[10px] text-blue-100/85 block">
+                  {t.dashboard.startsOn(previewFormatted)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end space-x-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="px-5 py-2.5 rounded-full bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold shadow-md shadow-indigo-500/25 cursor-pointer"
+            >
+              {isSaving ? t.examDateModal.saving : t.examDateModal.saveBtn}
             </button>
           </div>
         </form>

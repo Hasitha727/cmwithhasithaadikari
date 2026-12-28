@@ -70,3 +70,8 @@ public record UploadResultDto(
     string FileUrl,
     string FileSizeMb
 );
+
+public record UpdateExamDateRequest(
+    int TargetYear,
+    string ExamDate
+);
